@@ -3,7 +3,7 @@
 ## 1. Tạo Docker Hub repository
 
 1. Đăng nhập [Docker Hub](https://hub.docker.com/).
-2. Tạo repository tên `qldq` (Public là đơn giản nhất; Private vẫn được).
+2. Tạo repository tên `qldq-new` (Public là đơn giản nhất; Private vẫn được).
 3. Vào **Account settings → Personal access tokens**, tạo token chỉ có quyền Read/Write.
 4. Không dùng mật khẩu Docker Hub trong GitHub; chỉ lưu access token vào Secret.
 
@@ -73,7 +73,7 @@ giữ `SESSION_COOKIE_SECURE=true`.
 Commit các file triển khai và push lên `main`. Workflow sẽ:
 
 1. Compile và test backend.
-2. Build/push `qldq:sha-<commit>` và `qldq:latest`.
+2. Build/push `qldq-new:sha-<commit>` và `qldq-new:latest`.
 3. Chép Compose/Caddy lên VPS bằng mật khẩu SSH trong GitHub Secret.
 4. Pull image, restart container và kiểm tra `/api/auth/csrf`.
 

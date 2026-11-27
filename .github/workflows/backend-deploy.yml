@@ -77,7 +77,7 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     env:
-      DOCKER_IMAGE: ${{ secrets.DOCKER_USERNAME }}/qldq
+      DOCKER_IMAGE: ${{ secrets.DOCKER_USERNAME }}/qldq-new
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -113,7 +113,7 @@ jobs:
     environment: production
     env:
       DEPLOY_PATH: /opt/qldq
-      DOCKER_IMAGE: ${{ secrets.DOCKER_USERNAME }}/qldq
+      DOCKER_IMAGE: ${{ secrets.DOCKER_USERNAME }}/qldq-new
     steps:
       - name: Checkout deployment files
         uses: actions/checkout@v4
