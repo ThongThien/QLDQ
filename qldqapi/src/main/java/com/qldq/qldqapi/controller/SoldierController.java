@@ -3,6 +3,10 @@ package com.qldq.qldqapi.controller;
 import com.qldq.qldqapi.dto.PagedResponse;
 import com.qldq.qldqapi.dto.SoldierDtos.SoldierResponse;
 import com.qldq.qldqapi.dto.SoldierDtos.SoldierCreateRequest;
+import com.qldq.qldqapi.dto.SoldierDtos.SoldierUpdateRequest;
+import com.qldq.qldqapi.dto.SoldierDtos.DutyTagCreateRequest;
+import com.qldq.qldqapi.dto.SoldierDtos.DutyTagResponse;
+import com.qldq.qldqapi.dto.SoldierDtos.RosterMetadataResponse;
 import com.qldq.qldqapi.service.SoldierService;
 import com.qldq.qldqapi.security.AuthenticatedUser;
 import jakarta.validation.Valid;
@@ -40,6 +44,11 @@ public class SoldierController {
         return soldierService.get(actor.id(), soldierId);
     }
 
+    @GetMapping("/metadata")
+    public RosterMetadataResponse metadata(@AuthenticationPrincipal AuthenticatedUser actor) {
+        return soldierService.metadata(actor.id());
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public SoldierResponse create(
@@ -47,5 +56,32 @@ public class SoldierController {
             @Valid @RequestBody SoldierCreateRequest request
     ) {
         return soldierService.create(actor.id(), request);
+    }
+
+    @PutMapping("/{soldierId}")
+    public SoldierResponse update(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable Long soldierId,
+            @Valid @RequestBody SoldierUpdateRequest request
+    ) {
+        return soldierService.update(actor.id(), soldierId, request);
+    }
+
+    @PostMapping("/duty-tags")
+    @ResponseStatus(HttpStatus.CREATED)
+    public DutyTagResponse createDutyTag(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @Valid @RequestBody DutyTagCreateRequest request
+    ) {
+        return soldierService.createDutyTag(actor.id(), request);
+    }
+
+    @PutMapping("/duty-tags/{tagId}")
+    public DutyTagResponse updateDutyTag(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable Long tagId,
+            @Valid @RequestBody DutyTagCreateRequest request
+    ) {
+        return soldierService.updateDutyTag(actor.id(), tagId, request);
     }
 }

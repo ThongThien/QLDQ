@@ -40,6 +40,7 @@ public class GuardShiftService {
     private final NotificationService notificationService;
     private final ActivityLogService activityLogService;
     private final BusinessClock businessClock;
+    private final GuardWeekService guardWeekService;
 
     public GuardShiftService(
             GuardShiftRepository shiftRepository,
@@ -47,7 +48,8 @@ public class GuardShiftService {
             UserAccessService accessService,
             NotificationService notificationService,
             ActivityLogService activityLogService,
-            BusinessClock businessClock
+            BusinessClock businessClock,
+            GuardWeekService guardWeekService
     ) {
         this.shiftRepository = shiftRepository;
         this.userRepository = userRepository;
@@ -55,6 +57,7 @@ public class GuardShiftService {
         this.notificationService = notificationService;
         this.activityLogService = activityLogService;
         this.businessClock = businessClock;
+        this.guardWeekService = guardWeekService;
     }
 
     @Transactional(readOnly = true)
@@ -80,8 +83,8 @@ public class GuardShiftService {
         if (endDate.isBefore(startDate)) {
             throw new BusinessException("Ngày kết thúc bộ lọc phải từ ngày bắt đầu trở đi");
         }
-        OffsetDateTime fromAt = startDate.atStartOfDay(BusinessTime.ZONE_ID).toOffsetDateTime();
-        OffsetDateTime toExclusive = endDate.plusDays(1).atStartOfDay(BusinessTime.ZONE_ID).toOffsetDateTime();
+        OffsetDateTime fromAt = GuardDutyTime.weekStart(startDate);
+        OffsetDateTime toExclusive = GuardDutyTime.weekStart(endDate.plusDays(1));
         GuardShiftStatus effectiveStatus = actor.getRole() == UserRole.SOLDIER && status == null
                 ? GuardShiftStatus.PUBLISHED : status;
         Page<GuardShift> page = shiftRepository.searchOverlapping(fromAt, toExclusive, effectiveStatus, soldierId, pageable);
@@ -104,6 +107,7 @@ public class GuardShiftService {
     public GuardShiftResponse create(Long actorId, GuardShiftRequest request) {
         UserAccount commander = accessService.requireCommander(actorId);
         validateRequest(request);
+        guardWeekService.requireWeekOpen(request.startAt());
         GuardShift shift = new GuardShift();
         apply(shift, request);
         shift.setCreatedBy(commander);
@@ -124,8 +128,8 @@ public class GuardShiftService {
             throw new BusinessException("Ngày bắt đầu tuần phải là Thứ Hai");
         }
 
-        OffsetDateTime from = weekStart.atStartOfDay(BusinessTime.ZONE_ID).toOffsetDateTime();
-        OffsetDateTime toExclusive = weekStart.plusDays(7).atStartOfDay(BusinessTime.ZONE_ID).toOffsetDateTime();
+        OffsetDateTime from = GuardDutyTime.weekStart(weekStart);
+        OffsetDateTime toExclusive = GuardDutyTime.weekEndExclusive(weekStart);
         if (shiftRepository.countByStartAtGreaterThanEqualAndStartAtLessThan(from, toExclusive) > 0) {
             throw new ConflictException("Tuần đã chọn đã có lịch gác; không thể tạo trùng tuần");
         }
@@ -138,11 +142,11 @@ public class GuardShiftService {
         Collections.shuffle(soldiers);
 
         List<GuardShift> shifts = new ArrayList<>(84);
-        int assignmentCursor = 0;
         for (int day = 0; day < 7; day++) {
             LocalDate shiftDate = weekStart.plusDays(day);
-            for (LocalTime startTime : WEEKLY_SHIFT_STARTS) {
-                ZonedDateTime localStart = shiftDate.atTime(startTime).atZone(BusinessTime.ZONE_ID);
+            for (int slotIndex = 0; slotIndex < WEEKLY_SHIFT_STARTS.size(); slotIndex++) {
+                LocalTime startTime = WEEKLY_SHIFT_STARTS.get(slotIndex);
+                ZonedDateTime localStart = GuardDutyTime.slotStart(shiftDate, startTime);
                 GuardShift shift = new GuardShift();
                 shift.setStartAt(localStart.toOffsetDateTime());
                 shift.setEndAt(localStart.plusHours(2).toOffsetDateTime());
@@ -151,16 +155,23 @@ public class GuardShiftService {
                 shift.setStatus(GuardShiftStatus.PUBLISHED);
                 shift.setCreatedBy(commander);
 
-                UserAccount first = soldiers.get(assignmentCursor % soldiers.size());
-                UserAccount second = soldiers.get((assignmentCursor + 1) % soldiers.size());
+                // Mỗi ngày dịch hai vị trí phân công, tương đương dịch một khung giờ.
+                // Vì vậy người trực 07:00 Thứ Hai sẽ chuyển sang 09:00 Thứ Ba,
+                // 11:00 Thứ Tư... và quay vòng sau khung cuối cùng.
+                int assignmentPosition = slotIndex * 2;
+                UserAccount first = soldiers.get(Math.floorMod(assignmentPosition - day * 2, soldiers.size()));
+                UserAccount second = soldiers.get(Math.floorMod(assignmentPosition + 1 - day * 2, soldiers.size()));
                 replaceAssignments(shift, List.of(first.getId(), second.getId()));
-                assignmentCursor = (assignmentCursor + 2) % soldiers.size();
                 shifts.add(shift);
             }
         }
 
         List<GuardShift> saved = shiftRepository.saveAll(shifts);
-        saved.forEach(shift -> notificationService.guardAssigned(shift, assignedUsers(shift)));
+        Set<UserAccount> assignedSoldiers = saved.stream()
+                .flatMap(shift -> assignedUsers(shift).stream())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        notificationService.guardWeekAssigned(
+                weekStart, weekStart.plusDays(6), saved.getFirst().getId(), assignedSoldiers);
         activityLogService.record(commander, ActivityAction.GUARD_CREATED, ActivityTargetType.GUARD_SHIFT,
                 saved.getFirst().getId(), "Đã tạo lịch gác tuần " + weekStart + " đến " + weekStart.plusDays(6)
                         + " gồm 84 ca và phân công ngẫu nhiên chiến sĩ.");
@@ -171,6 +182,8 @@ public class GuardShiftService {
         UserAccount commander = accessService.requireCommander(actorId);
         validateRequest(request);
         GuardShift shift = getShift(shiftId);
+        guardWeekService.requireWeekOpen(shift.getStartAt());
+        guardWeekService.requireWeekOpen(request.startAt());
         requireEditable(shift);
         GuardShiftStatus previousStatus = shift.getStatus();
         String previousFingerprint = NotificationService.guardFingerprint(shift);
@@ -233,6 +246,7 @@ public class GuardShiftService {
     public GuardShiftResponse changeStatus(Long actorId, Long shiftId, GuardStatusRequest request) {
         UserAccount commander = accessService.requireCommander(actorId);
         GuardShift shift = getShift(shiftId);
+        guardWeekService.requireWeekOpen(shift.getStartAt());
         GuardShiftStatus target = request.status();
         if (target == GuardShiftStatus.DRAFT) {
             throw new BusinessException("Không thể chuyển ca gác trở lại trạng thái nháp");
@@ -266,6 +280,7 @@ public class GuardShiftService {
     public void delete(Long actorId, Long shiftId) {
         accessService.requireCommander(actorId);
         GuardShift shift = getShift(shiftId);
+        guardWeekService.requireWeekOpen(shift.getStartAt());
         if (shift.getStatus() != GuardShiftStatus.DRAFT) {
             throw new ConflictException("Chỉ được xóa ca gác nháp; ca đã công bố phải được hủy");
         }

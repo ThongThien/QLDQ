@@ -19,6 +19,7 @@ import java.util.List;
 @Entity
 @Table(
         name = "guard_shifts",
+        uniqueConstraints = @UniqueConstraint(name = "uk_guard_shifts_start_at", columnNames = "start_at"),
         indexes = {
                 @Index(name = "idx_guard_shifts_start_at", columnList = "start_at"),
                 @Index(name = "idx_guard_shifts_status_start", columnList = "status,start_at")

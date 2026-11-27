@@ -1,0 +1,3 @@
+deploy/.env
+*.log
+/backup_frontend_git/

@@ -5,7 +5,7 @@ export type WeeklyRosterDay = {
   date: string;
   dutyOfficer: string;
   assignments: string[];
-  slots?: Array<{ id: number | null; status: "completed" | "incident" | "upcoming"; label: string; note: string; location: string }>;
+  slots?: Array<{ id: number | null; status: "completed" | "ongoing" | "incident" | "upcoming"; label: string; note: string; location: string }>;
 };
 
 export const STATUS_LABEL = { DRAFT: "Nháp", PUBLISHED: "Đã công bố", COMPLETED: "Đã hoàn thành", CANCELLED: "Đã hủy" } as const;

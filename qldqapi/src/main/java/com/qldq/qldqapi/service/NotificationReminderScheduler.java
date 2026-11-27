@@ -11,6 +11,7 @@ import com.qldq.qldqapi.entity.enums.GuardShiftStatus;
 import com.qldq.qldqapi.entity.enums.NotificationReferenceType;
 import com.qldq.qldqapi.entity.enums.ScheduleStatus;
 import com.qldq.qldqapi.repository.GuardShiftRepository;
+import com.qldq.qldqapi.repository.GuardAssignmentRepository;
 import com.qldq.qldqapi.repository.WorkItemRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -26,6 +27,7 @@ public class NotificationReminderScheduler {
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy");
 
     private final GuardShiftRepository guardRepository;
+    private final GuardAssignmentRepository guardAssignmentRepository;
     private final WorkItemRepository workItemRepository;
     private final NotificationService notificationService;
     private final BusinessClock businessClock;
@@ -33,12 +35,14 @@ public class NotificationReminderScheduler {
 
     public NotificationReminderScheduler(
             GuardShiftRepository guardRepository,
+            GuardAssignmentRepository guardAssignmentRepository,
             WorkItemRepository workItemRepository,
             NotificationService notificationService,
             BusinessClock businessClock,
             @Value("${app.notifications.reminder-hours:12,2}") List<Integer> reminderHours
     ) {
         this.guardRepository = guardRepository;
+        this.guardAssignmentRepository = guardAssignmentRepository;
         this.workItemRepository = workItemRepository;
         this.notificationService = notificationService;
         this.businessClock = businessClock;
@@ -51,11 +55,31 @@ public class NotificationReminderScheduler {
     )
     @Transactional
     public void sendDueReminders() {
-        if (reminderHours.isEmpty()) return;
         ZonedDateTime now = businessClock.now();
-        int maxHours = reminderHours.stream().mapToInt(Integer::intValue).max().orElse(12);
-        sendGuardReminders(now, maxHours);
-        sendWorkReminders(now, maxHours);
+        if (!reminderHours.isEmpty()) {
+            int maxHours = reminderHours.stream().mapToInt(Integer::intValue).max().orElse(12);
+            sendGuardReminders(now, maxHours);
+            sendWorkReminders(now, maxHours);
+        }
+        sendMissingGuardResultReminders(now);
+    }
+
+    private void sendMissingGuardResultReminders(ZonedDateTime now) {
+        OffsetDateTime current = now.toOffsetDateTime();
+        for (GuardAssignment assignment : guardAssignmentRepository
+                .findMissingResultReminderCandidates(current, now.minusHours(6).toOffsetDateTime())) {
+            GuardShift shift = assignment.getGuardShift();
+            boolean ended = !current.isBefore(shift.getEndAt());
+            ZonedDateTime end = shift.getEndAt().toInstant().atZone(BusinessTime.ZONE_ID);
+            notificationService.reminder(assignment.getSoldier(), NotificationReferenceType.GUARD_SHIFT,
+                    shift.getId(), ended ? -1 : 0,
+                    ended ? "Chưa ghi nhận kết quả ca gác" : "Nhắc ghi nhận tình hình ca gác",
+                    ended
+                            ? "Ca gác tại " + shift.getLocation() + " đã kết thúc lúc "
+                            + FORMATTER.format(end) + ". Đồng chí vui lòng bổ sung kết quả thực hiện."
+                            : "Ca gác tại " + shift.getLocation()
+                            + " đang diễn ra. Đồng chí vui lòng ghi nhận tình hình trước khi kết thúc ca.");
+        }
     }
 
     private void sendGuardReminders(ZonedDateTime now, int maxHours) {

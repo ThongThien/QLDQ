@@ -6,6 +6,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 @Getter
 @Setter
 @NoArgsConstructor
@@ -39,6 +42,18 @@ public class UserAccount extends AuditableEntity {
 
     @Column(name = "rank_or_position", length = 100)
     private String rankOrPosition;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "squad_id", foreignKey = @ForeignKey(name = "fk_app_users_squad"))
+    private Squad squad;
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "app_user_duty_tags",
+            joinColumns = @JoinColumn(name = "user_id", foreignKey = @ForeignKey(name = "fk_user_duty_tags_user")),
+            inverseJoinColumns = @JoinColumn(name = "duty_tag_id", foreignKey = @ForeignKey(name = "fk_user_duty_tags_tag")),
+            uniqueConstraints = @UniqueConstraint(name = "uk_user_duty_tag", columnNames = {"user_id", "duty_tag_id"}))
+    @OrderBy("name asc")
+    private Set<DutyTag> dutyTags = new LinkedHashSet<>();
 
     @Column(nullable = false)
     private boolean active = true;

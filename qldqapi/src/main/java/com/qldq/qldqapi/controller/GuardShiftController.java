@@ -4,6 +4,8 @@ import com.qldq.qldqapi.dto.GuardDtos.*;
 import com.qldq.qldqapi.dto.PagedResponse;
 import com.qldq.qldqapi.entity.enums.GuardShiftStatus;
 import com.qldq.qldqapi.service.GuardShiftService;
+import com.qldq.qldqapi.service.GuardWeekService;
+import com.qldq.qldqapi.service.GuardWeekGenerationJobService;
 import com.qldq.qldqapi.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Sort;
@@ -12,14 +14,20 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/guard-shifts")
 public class GuardShiftController {
     private final GuardShiftService guardShiftService;
+    private final GuardWeekService guardWeekService;
+    private final GuardWeekGenerationJobService generationJobService;
 
-    public GuardShiftController(GuardShiftService guardShiftService) {
+    public GuardShiftController(GuardShiftService guardShiftService, GuardWeekService guardWeekService,
+                                GuardWeekGenerationJobService generationJobService) {
         this.guardShiftService = guardShiftService;
+        this.guardWeekService = guardWeekService;
+        this.generationJobService = generationJobService;
     }
 
     @GetMapping
@@ -59,7 +67,41 @@ public class GuardShiftController {
             @AuthenticationPrincipal AuthenticatedUser actor,
             @Valid @RequestBody GuardWeekRequest request
     ) {
-        return guardShiftService.generateWeek(actor.id(), request);
+        return guardWeekService.generate(actor.id(), request);
+    }
+
+    @PostMapping("/generate-week-jobs")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public GuardWeekJobResponse startGenerateWeek(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @Valid @RequestBody GuardWeekRequest request
+    ) {
+        return generationJobService.start(actor.id(), request);
+    }
+
+    @GetMapping("/generate-week-jobs/{jobId}")
+    public GuardWeekJobResponse getGenerateWeekProgress(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID jobId
+    ) {
+        return generationJobService.get(actor.id(), jobId);
+    }
+
+    @GetMapping("/weeks/{weekStart}/sign-off")
+    public GuardWeekSignOffResponse getSignOff(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable LocalDate weekStart
+    ) {
+        return guardWeekService.getSignOff(actor.id(), weekStart);
+    }
+
+    @PostMapping("/weeks/{weekStart}/sign-off")
+    public GuardWeekSignOffResponse signWeek(
+            @AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable LocalDate weekStart,
+            @Valid @RequestBody GuardWeekSignRequest request
+    ) {
+        return guardWeekService.sign(actor.id(), weekStart, request);
     }
 
     @PutMapping("/{shiftId}")

@@ -153,12 +153,21 @@ public class WorkScheduleService {
     }
 
     public void delete(Long actorId, ScheduleType type, Long scheduleId) {
-        accessService.requireCommander(actorId);
+        UserAccount commander = accessService.requireCommander(actorId);
         WorkSchedule schedule = getSchedule(type, scheduleId);
-        if (schedule.getStatus() != ScheduleStatus.DRAFT) {
-            throw new ConflictException("Chỉ được xóa lịch đang ở trạng thái nháp");
+        if (schedule.getStatus() == ScheduleStatus.PUBLISHED) {
+            for (WorkItem item : schedule.getItems()) {
+                notificationService.workRemoved(item.getId(), item.getContent(),
+                        type == ScheduleType.AREA_MONITORING
+                                ? NotificationReferenceType.AREA_MONITORING_ITEM
+                                : NotificationReferenceType.WORK_ITEM,
+                        assignedUsers(item));
+            }
         }
         scheduleRepository.delete(schedule);
+        activityLogService.record(commander, ActivityAction.WORK_SCHEDULE_UPDATED,
+                ActivityTargetType.WORK_SCHEDULE, scheduleId, "Đã xóa " + scheduleLabel(type) + " “"
+                        + schedule.getTitle() + "”.");
     }
 
     public WorkItemResponse addItem(Long actorId, ScheduleType type, Long scheduleId, WorkItemRequest request) {

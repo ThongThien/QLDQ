@@ -1,17 +1,18 @@
 "use client";
 
-import { FormEvent, ReactNode, useEffect, useState } from "react";
+import { FormEvent, ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { LOCATIONS, STATUS_LABEL, WEEKLY_SHIFT_TIMES, formatDate, shortDate } from "./ui-data";
 import type { WeeklyRosterDay } from "./ui-data";
 import type { CurrentUser, GuardRecord, GuardSchedule, ScheduleStatus, View } from "./types";
-import { api, ApiError, type ActivityAction, type ActivityLog, type AuthUser, type Dashboard, type GuardShift, type NotificationItem, type Soldier, type WorkItem, type WorkSchedule, vietnamToday } from "./api-client";
+import { api, ApiError, type ActivityAction, type ActivityLog, type AuthUser, type Dashboard, type GuardShift, type GuardTeamInput, type GuardWeekSignOff, type NotificationItem, type RosterMetadata, type Soldier, type SoldierCreateInput, type WorkItem, type WorkSchedule, vietnamToday } from "./api-client";
 import { NotificationBell } from "./notification-bell";
-import { SimulationControls } from "./simulation-controls";
 import { BusinessClock } from "./business-clock";
 import { useVisibilityPolling } from "./use-visibility-polling";
 import { AppSidebar, type SidebarItem } from "./app-sidebar";
-import { SiteFooter, UnitLogo } from "./unit-brand";
-import { WeekStartModal } from "./schedule-modules/shared";
+import { UnitLogo } from "./unit-brand";
+import { InlineLoadingIndicator, LoadingProgressModal, PdfPreviewButton, SchedulePreview, printPdfFile, useInAppConfirm } from "./schedule-modules/shared";
+import { GuardRosterReport, reportFilename } from "./schedule-modules/print-templates";
+import { announceGuardGeneration, GUARD_GENERATION_COMPLETED, hasActiveGuardGeneration } from "./guard-generation-monitor";
 
 type GuardForm = Pick<GuardSchedule, "date" | "startTime" | "endTime" | "location" | "assignedSoldiers" | "status" | "note">;
 const EMPTY_FORM: GuardForm = { date: "", startTime: "18:00", endTime: "20:00", location: LOCATIONS[0], assignedSoldiers: [], status: "DRAFT", note: "" };
@@ -36,16 +37,12 @@ function StatusBadge({ status }: { status: ScheduleStatus }) { return <span clas
 function EmptyState({ children }: { children: ReactNode }) { return <div className="empty-state"><div className="empty-icon"><Icon name="calendar" size={24}/></div><p>{children}</p></div>; }
 
 function LoginScreen({ onLogin }: { onLogin: (username: string, password: string) => Promise<void> }) {
-  const [username, setUsername] = useState("chihuy");
-  const [password, setPassword] = useState("Demo@123");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const selectedAccount = username === "chihuy" ? "COMMANDER" : username === "chiensi01" ? "SOLDIER" : null;
-  function fillAccount(role: "COMMANDER" | "SOLDIER") {
-    setUsername(role === "COMMANDER" ? "chihuy" : "chiensi01");
-    setPassword("Demo@123");
-    setError("");
-  }
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -58,10 +55,25 @@ function LoginScreen({ onLogin }: { onLogin: (username: string, password: string
       setSubmitting(false);
     }
   }
-  return <main className="login-page">
-    <section className="login-brand-panel"><UnitLogo/><span>BAN CHQS PHƯỜNG BẮC CAM RANH</span><h1>Quản lý Trung đội<br/>Dân quân thường trực</h1><p>Hệ thống quản lý quân số, lịch công tác, địa bàn và nhiệm vụ trực gác của đơn vị.</p></section>
-    <section className="login-form-panel"><form className="login-form" onSubmit={submit}><div className="login-title"><span>CỔNG THÔNG TIN NỘI BỘ</span><h2>Đăng nhập hệ thống</h2><p>Chọn vai trò để điền nhanh tài khoản được cấp.</p></div><div className="account-tabs" aria-label="Chọn tài khoản đăng nhập"><button type="button" className={selectedAccount === "COMMANDER" ? "active" : ""} onClick={() => fillAccount("COMMANDER")} disabled={submitting}><span><Icon name="shield" size={17}/></span><div><strong>Chỉ huy</strong><small>chihuy · Quyền quản lý</small></div></button><button type="button" className={selectedAccount === "SOLDIER" ? "active" : ""} onClick={() => fillAccount("SOLDIER")} disabled={submitting}><span><Icon name="users" size={17}/></span><div><strong>Chiến sĩ</strong><small>chiensi01 · Quyền cá nhân</small></div></button></div><label><span>Tài khoản</span><input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required/></label><label><span>Mật khẩu</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required/></label>{error && <p className="login-error">{error}</p>}<button className="btn btn-primary login-submit" type="submit" disabled={submitting}>{submitting ? "Đang đăng nhập..." : "Đăng nhập"} {!submitting && <Icon name="arrow" size={17}/>}</button><p className="login-security-note"><Icon name="shield" size={14}/> Phiên đăng nhập được bảo vệ và tự hết hạn khi không hoạt động.</p></form></section>
-    <SiteFooter/>
+  return <main className="portal-home">
+    <div className="portal-frame">
+      <header className="portal-header">
+        <div className="portal-identity"><UnitLogo/><div><span>BAN CHQS PHƯỜNG BẮC CAM RANH</span><strong>TRUNG ĐỘI DÂN QUÂN THƯỜNG TRỰC</strong></div></div>
+        <div className="portal-classification"><Icon name="shield" size={17}/><span>HỆ THỐNG NỘI BỘ</span></div>
+      </header>
+      <section className="portal-content">
+        <div className="portal-intro">
+          <span className="portal-eyebrow">CỔNG ĐIỀU HÀNH ĐƠN VỊ</span>
+          <h1>Quản lý tập trung.<br/><em>Điều hành chính xác.</em></h1>
+          <p>Không gian làm việc thống nhất phục vụ quản lý quân số, lịch trực gác, công tác tuần và nhiệm vụ theo dõi địa bàn.</p>
+          <div className="portal-capabilities"><div><Icon name="users" size={20}/><span><strong>Quân số</strong><small>Biên chế theo tiểu đội</small></span></div><div><Icon name="shield" size={20}/><span><strong>Trực gác</strong><small>Phân công và ký chốt</small></span></div><div><Icon name="calendar" size={20}/><span><strong>Công tác</strong><small>Lịch tuần và địa bàn</small></span></div></div>
+        </div>
+        <aside className={`portal-access ${loginOpen ? "is-login" : ""}`}>
+          {!loginOpen ? <><div className="portal-access-mark"><Icon name="shield" size={28}/></div><span className="portal-access-code">TRUY CẬP CÓ KIỂM SOÁT</span><h2>Cổng thông tin nội bộ</h2><p>Dành cho Chỉ huy và chiến sĩ thuộc Trung đội Dân quân thường trực. Mọi hoạt động được xác thực và ghi nhận.</p><button type="button" className="btn btn-primary portal-login-button" onClick={() => setLoginOpen(true)}>Đăng nhập hệ thống <Icon name="arrow" size={17}/></button><small className="portal-access-note">Sử dụng tài khoản do đơn vị cấp</small></> : <form className="login-form portal-login-form" onSubmit={submit}><div className="login-title"><span>XÁC THỰC TÀI KHOẢN</span><h2>Đăng nhập hệ thống</h2><p>Nhập thông tin tài khoản được đơn vị cấp.</p></div><label><span>Tài khoản</span><input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required/></label><label><span>Mật khẩu</span><span className="password-input"><input type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required/><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}><Icon name="eye" size={18}/></button></span></label>{error && <p className="login-error" role="alert">{error}</p>}<button className="btn btn-primary login-submit" type="submit" disabled={submitting}>{submitting ? "Đang xác thực..." : "Đăng nhập"} {!submitting && <Icon name="arrow" size={17}/>}</button><button type="button" className="portal-back-button" disabled={submitting} onClick={() => { setLoginOpen(false); setError(""); }}>← Quay lại</button></form>}
+        </aside>
+      </section>
+      <div className="portal-bottom"><span>QUẢN LÝ NỘI BỘ · KHÔNG PHÁT HÀNH RA NGOÀI</span><span>BẮC CAM RANH</span></div>
+    </div>
   </main>;
 }
 
@@ -76,6 +88,7 @@ export default function Home() {
   const [schedules, setSchedules] = useState<GuardSchedule[]>([]);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [soldiers, setSoldiers] = useState<Soldier[]>([]);
+  const [rosterMetadata, setRosterMetadata] = useState<RosterMetadata>({ squads: [], dutyTags: [] });
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
   const [workItems, setWorkItems] = useState<WorkItem[]>([]);
   const [areaItems, setAreaItems] = useState<WorkItem[]>([]);
@@ -83,6 +96,8 @@ export default function Home() {
   const [workItemDetail, setWorkItemDetail] = useState<WorkItem | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
+  const [loadProgress, setLoadProgress] = useState(5);
+  const [loadMessage, setLoadMessage] = useState("Đang kiểm tra phiên đăng nhập...");
   const [dataError, setDataError] = useState("");
   const [weekStart, setWeekStart] = useState("");
   const [followCurrentWeek, setFollowCurrentWeek] = useState(true);
@@ -94,58 +109,126 @@ export default function Home() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [guardWeekOpen, setGuardWeekOpen] = useState(false);
+  const [guardWeekSignOpen, setGuardWeekSignOpen] = useState(false);
+  const [guardPrintOpen, setGuardPrintOpen] = useState(false);
+  const [guardWeekSignOff, setGuardWeekSignOff] = useState<GuardWeekSignOff | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const sessionEpochRef = useRef(0);
+  const loadingRequestRef = useRef(0);
+  const guardWeekSubmittingRef = useRef(false);
+  const [actionError, setActionError] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [toast, setToast] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
+  const { confirm, confirmation } = useInAppConfirm();
   const isCommander = currentUser === "COMMANDER";
   const selected = schedules.find((item) => item.id === selectedId) ?? null;
-  const weeklyRoster = buildWeeklyRoster(schedules, weekStart);
+  const weeklyRoster = buildWeeklyRoster(schedules, weekStart, workItems);
+
+  function clearSessionData() {
+    setSchedules([]); setDashboard(null); setSoldiers([]); setRosterMetadata({ squads: [], dutyTags: [] }); setActivityLogs([]);
+    setWorkItems([]); setAreaItems([]); setNotifications([]); setGuardWeekSignOff(null);
+    setWeekStart(""); setSelectedId(null); setWorkItemDetail(null); setEditingId(null);
+    setEditorOpen(false); setGuardWeekOpen(false); setGuardWeekSignOpen(false); setGuardPrintOpen(false);
+    setActionError(""); setDataError(""); setToast(""); setMobileNav(false);
+  }
+
+  function expireClientSession() {
+    sessionEpochRef.current += 1;
+    loadingRequestRef.current += 1;
+    clearSessionData();
+    setDataLoading(false); setAuthenticated(false); setAuthUser(null);
+    setCurrentUser("COMMANDER"); setView("overview"); setFollowCurrentWeek(true);
+  }
 
   async function loadData(user: AuthUser, requestedFrom?: string, background = false) {
-    if (!background) { setDataLoading(true); setDataError(""); }
+    const sessionEpoch = sessionEpochRef.current;
+    const loadingRequest = background ? loadingRequestRef.current : ++loadingRequestRef.current;
+    const isCurrentRequest = () => sessionEpoch === sessionEpochRef.current && (background || loadingRequest === loadingRequestRef.current);
+    const updateProgress = (progress: number, message: string) => {
+      if (!background && isCurrentRequest()) { setLoadProgress(progress); setLoadMessage(message); }
+    };
+    if (!background) {
+      setDataLoading(true); setDataError("");
+      updateProgress(8, "Đang lấy thông tin tổng quan...");
+    }
     try {
       const summary = await api.dashboard();
+      if (!isCurrentRequest()) return;
+      updateProgress(22, "Đang xác định tuần công tác...");
       const range = requestedFrom ? { from: requestedFrom, to: addDays(requestedFrom, 6) } : { from: summary.weekStartDate, to: summary.weekEndDate };
       const linkedShiftId = typeof window === "undefined" ? 0 : Number(new URLSearchParams(window.location.search).get("guardShift"));
       const linkedWorkItemId = typeof window === "undefined" ? 0 : Number(new URLSearchParams(window.location.search).get("workItem"));
-      setWeekStart(range.from);
       if (user.role === "COMMANDER") {
-        const [guards, roster, activities, work, area, notificationPage] = await Promise.all([
-          api.guards.list(range.from, range.to), api.soldiers(), api.activityLogs({ size: 8 }),
-          api.schedules("work-schedules").list(), api.schedules("area-monitoring").list(), api.notifications.list(0, 6),
+        let completed = 0;
+        const total = 9;
+        const track = async <T,>(request: Promise<T>) => {
+          try { return await request; }
+          finally {
+            completed += 1;
+            updateProgress(22 + Math.round((completed / total) * 63), "Đang tải dữ liệu dành cho Chỉ huy...");
+          }
+        };
+        const [guards, roster, metadata, activities, work, area, notificationPage, signOff] = await Promise.all([
+          track(api.guards.list(range.from, range.to)), track(api.soldiers()), track(api.rosterMetadata()),
+          track(api.activityLogs({ size: 8 })), track(api.schedules("work-schedules").list()), track(api.schedules("area-monitoring").list()), track(api.notifications.list(0, 6)), track(api.guards.signOff(range.from)), track(api.leaveRequests.list()),
         ]);
+        if (!isCurrentRequest()) return;
         const linked = linkedShiftId && !guards.content.some((item) => item.id === linkedShiftId) ? await api.guards.get(linkedShiftId) : null;
+        if (!isCurrentRequest()) return;
+        setWeekStart(range.from);
         setSchedules([...guards.content, ...(linked ? [linked] : [])].map((item) => mapGuardShift(item)));
-        setDashboard(summary); setSoldiers(roster.content); setActivityLogs(activities.content);
+        setDashboard(summary); setSoldiers(roster.content); setRosterMetadata(metadata); setActivityLogs(activities.content); setGuardWeekSignOff(signOff);
         setWorkItems(dashboardItems(work.content, user)); setAreaItems(dashboardItems(area.content, user)); setNotifications(notificationPage.content);
       } else {
+        let completed = 0;
+        const total = 5;
+        const track = async <T,>(request: Promise<T>) => {
+          try { return await request; }
+          finally {
+            completed += 1;
+            updateProgress(22 + Math.round((completed / total) * 63), "Đang tải nhiệm vụ của Chiến sĩ...");
+          }
+        };
         const [guards, work, area, notificationPage] = await Promise.all([
-          api.guards.list(range.from, range.to), api.schedules("work-schedules").list(),
-          api.schedules("area-monitoring").list(), api.notifications.list(0, 6),
+          track(api.guards.list(range.from, range.to)), track(api.schedules("work-schedules").list()),
+          track(api.schedules("area-monitoring").list()), track(api.notifications.list(0, 6)), track(api.leaveRequests.list()),
         ]);
+        if (!isCurrentRequest()) return;
         const linked = linkedShiftId && !guards.content.some((item) => item.id === linkedShiftId) ? await api.guards.get(linkedShiftId) : null;
+        if (!isCurrentRequest()) return;
+        setWeekStart(range.from);
         setSchedules([...guards.content, ...(linked ? [linked] : [])].map((item) => mapGuardShift(item, user.username)));
-        setDashboard(summary); setSoldiers([]); setActivityLogs([]);
+        setDashboard(summary); setSoldiers([]); setActivityLogs([]); setGuardWeekSignOff(null);
         setWorkItems(dashboardItems(work.content, user)); setAreaItems(dashboardItems(area.content, user)); setNotifications(notificationPage.content);
       }
+      updateProgress(92, "Đang hoàn thiện giao diện...");
       if (linkedShiftId) setSelectedId(linkedShiftId);
-      if (linkedWorkItemId) setWorkItemDetail(await api.workItems.get(linkedWorkItemId));
+      if (linkedWorkItemId) {
+        const linkedItem = await api.workItems.get(linkedWorkItemId);
+        if (!isCurrentRequest()) return;
+        setWorkItemDetail(linkedItem);
+      }
+      updateProgress(100, "Đã tải xong dữ liệu");
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 401) { setAuthenticated(false); setAuthUser(null); }
+      if (!isCurrentRequest()) return;
+      if (cause instanceof ApiError && cause.status === 401) expireClientSession();
       else if (!background) setDataError(cause instanceof Error ? cause.message : "Không thể tải dữ liệu từ Backend.");
-    } finally { if (!background) setDataLoading(false); }
+    } finally {
+      if (!background && isCurrentRequest()) setDataLoading(false);
+    }
   }
+  const loadDataFromEffect = useEffectEvent(loadData);
   useEffect(() => {
     let active = true;
-    api.auth.me()
+    api.auth.me(true)
       .then((user) => {
         if (!active) return;
         const restoredUser: CurrentUser = user.role === "COMMANDER" ? "COMMANDER" : user.fullName;
         setCurrentUser(restoredUser); setAuthUser(user);
         setAuthenticated(true);
         setView(getRequestedView(restoredUser));
-        void loadData(user);
+        void loadDataFromEffect(user);
       })
       .catch(() => { if (active) setAuthenticated(false); })
       .finally(() => { if (active) setAuthReady(true); });
@@ -156,7 +239,21 @@ export default function Home() {
     authenticated && Boolean(authUser),
   );
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(""), 2800); return () => window.clearTimeout(timer); }, [toast]);
+  useEffect(() => {
+    const completed = (event: Event) => {
+      const job = (event as CustomEvent<{ weekStartDate: string; result?: { createdShiftCount: number; assignmentCount: number } }>).detail;
+      setFollowCurrentWeek(false);
+      setWeekStart(job.weekStartDate);
+      if (authUser) void loadDataFromEffect(authUser, job.weekStartDate, true);
+      if (job.result) setToast(`Đã tạo ${job.result.createdShiftCount} ca gác và ${job.result.assignmentCount} lượt phân công`);
+    };
+    window.addEventListener(GUARD_GENERATION_COMPLETED, completed);
+    return () => window.removeEventListener(GUARD_GENERATION_COMPLETED, completed);
+  }, [authUser]);
   async function login(username: string, password: string) {
+    sessionEpochRef.current += 1;
+    loadingRequestRef.current += 1;
+    clearSessionData();
     const loggedIn = await api.auth.login(username, password);
     const user: CurrentUser = loggedIn.role === "COMMANDER" ? "COMMANDER" : loggedIn.fullName;
     setCurrentUser(user); setAuthUser(loggedIn);
@@ -165,58 +262,85 @@ export default function Home() {
     await loadData(loggedIn);
   }
   async function logout() {
-    if (!window.confirm("Đăng xuất khỏi hệ thống?")) return;
+    if (!(await confirm({ title: "Xác nhận đăng xuất", message: "Phiên làm việc hiện tại sẽ kết thúc. Bạn có muốn đăng xuất khỏi hệ thống?", confirmLabel: "Đăng xuất", danger: true }))) return;
+    sessionEpochRef.current += 1;
+    loadingRequestRef.current += 1;
     try { await api.auth.logout(); }
-    finally { setAuthenticated(false); setAuthUser(null); setCurrentUser("COMMANDER"); setView("overview"); }
+    finally { expireClientSession(); }
   }
-  function openCreate() { setGuardWeekOpen(true); }
-  function openEdit(id: number) { setEditingId(id); setSelectedId(null); setEditorOpen(true); }
-  async function createGuardWeek(monday: string) {
-    if (!authUser || actionBusy) return;
-    setActionBusy(true); setDataError("");
+  function openCreate() { setActionError(""); setGuardWeekOpen(true); }
+  function openEdit(id: number) { setActionError(""); setEditingId(id); setSelectedId(null); setEditorOpen(true); }
+  async function createGuardWeek(monday: string, teams: GuardTeamInput[], dailyDutyOfficerIds: number[]) {
+    if (!authUser || actionBusy || guardWeekSubmittingRef.current) return;
+    if (hasActiveGuardGeneration()) { setActionError("Một tiến trình tạo lịch gác đang chạy. Hãy theo dõi thanh tiến trình ở góc màn hình."); return; }
+    guardWeekSubmittingRef.current = true;
+    setActionBusy(true); setActionError("");
     try {
-      const result = await api.guards.generateWeek(monday);
-      setGuardWeekOpen(false); setFollowCurrentWeek(false); setView("schedules");
-      setToast(`Đã tạo ${result.createdShiftCount} ca gác và ${result.assignmentCount} lượt phân công`);
-      await loadData(authUser, monday);
-    } catch (cause) { handleActionError(cause, setAuthenticated, setDataError); }
-    finally { setActionBusy(false); }
+      const job = await api.guards.startGenerateWeek(monday, teams, dailyDutyOfficerIds);
+      announceGuardGeneration(job);
+      setFollowCurrentWeek(false); setWeekStart(monday);
+      setGuardWeekOpen(false);
+      setToast("Đã bắt đầu tạo lịch gác ở chế độ nền");
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) setAuthenticated(false);
+      else setActionError(cause instanceof Error ? cause.message : "Không thể tạo lịch gác tuần.");
+    }
+    finally {
+      guardWeekSubmittingRef.current = false;
+      setActionBusy(false);
+    }
+  }
+  async function signGuardWeek(password: string, note: string) {
+    if (!authUser || !weekStart || actionBusy) return;
+    setActionBusy(true); setActionError("");
+    try {
+      const signed = await api.guards.signWeek(weekStart, { password, note });
+      setGuardWeekSignOff(signed); setGuardWeekSignOpen(false);
+      setToast("Đã ký chốt lịch gác tuần");
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) setAuthenticated(false);
+      else setActionError(cause instanceof Error ? cause.message : "Không thể ký chốt lịch gác tuần.");
+    } finally { setActionBusy(false); }
   }
   async function saveSchedule(values: GuardForm, publish: boolean) {
     if (!authUser || actionBusy) return;
     const soldierIds = values.assignedSoldiers.map((name) => soldiers.find((item) => item.fullName === name)?.id).filter((id): id is number => id !== undefined);
-    if (!soldierIds.length) { setDataError("Cần phân công ít nhất một chiến sĩ."); return; }
+    if (!soldierIds.length) { setActionError("Cần phân công ít nhất một chiến sĩ."); return; }
     const endDate = values.endTime <= values.startTime ? addDays(values.date, 1) : values.date;
     const current = editingId ? schedules.find((item) => item.id === editingId) : null;
     const body = { startAt: `${values.date}T${values.startTime}:00+07:00`, endAt: `${endDate}T${values.endTime}:00+07:00`, location: "Cổng chính", note: values.note, status: (publish || current?.managementStatus === "PUBLISHED" ? "PUBLISHED" : "DRAFT") as "DRAFT" | "PUBLISHED", soldierIds };
-    setActionBusy(true);
+    setActionBusy(true); setActionError("");
     try {
       const validation = await api.assignmentValidation.guard({ startAt: body.startAt, endAt: body.endAt, soldierIds, excludeGuardShiftId: editingId ?? undefined });
-      if (validation.warnings.length && !window.confirm(formatConflictWarning(validation.warnings.map((warning) => warning.message)))) return;
+      if (validation.warnings.length && !(await confirm({ title: "Cảnh báo trùng lịch", message: formatConflictWarning(validation.warnings.map((warning) => warning.message)), confirmLabel: "Vẫn lưu ca gác", danger: true }))) return;
       if (editingId) await api.guards.update(editingId, body); else await api.guards.create(body);
       setEditorOpen(false); setSelectedId(null); setView("schedules"); setToast(editingId ? "Đã cập nhật ca gác" : "Đã tạo ca gác");
-      await loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined);
-    } catch (cause) { handleActionError(cause, setAuthenticated, setDataError); }
+      await loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined, true);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) setAuthenticated(false);
+      else setActionError(cause instanceof Error ? cause.message : "Không thể lưu thay đổi ca gác.");
+    }
     finally { setActionBusy(false); }
   }
   async function updateStatus(id: number, status: ScheduleStatus) {
     if (!authUser || actionBusy) return;
     const item = schedules.find((shift) => shift.id === id);
     const deleting = status === "CANCELLED" && item?.managementStatus === "DRAFT";
-    if (!window.confirm(deleting ? "Xóa ca gác nháp này?" : status === "CANCELLED" ? "Hủy ca gác này?" : "Công bố ca gác này?")) return;
+    const actionLabel = deleting ? "Xóa ca nháp" : status === "CANCELLED" ? "Hủy ca gác" : "Công bố ca gác";
+    if (!(await confirm({ title: actionLabel, message: deleting ? "Ca gác nháp sẽ bị xóa khỏi hệ thống." : status === "CANCELLED" ? "Ca gác sẽ bị hủy và chiến sĩ được phân công sẽ nhận thông báo." : "Ca gác sẽ được công bố đến các chiến sĩ được phân công.", confirmLabel: actionLabel, danger: status === "CANCELLED" }))) return;
     setActionBusy(true);
     try {
       if (deleting) await api.guards.remove(id); else await api.guards.status(id, status as "PUBLISHED" | "CANCELLED");
-      setSelectedId(null); setToast(deleting ? "Đã xóa ca nháp" : status === "CANCELLED" ? "Đã hủy ca gác" : "Đã công bố ca gác"); await loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined);
+      setSelectedId(null); setToast(deleting ? "Đã xóa ca nháp" : status === "CANCELLED" ? "Đã hủy ca gác" : "Đã công bố ca gác"); await loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined, true);
     } catch (cause) { handleActionError(cause, setAuthenticated, setDataError); }
     finally { setActionBusy(false); }
   }
-  async function acknowledge(id: number) { if (!authUser || actionBusy) return; setActionBusy(true); try { await api.guards.acknowledge(id); setToast("Đã xác nhận xem lịch"); await loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined); } catch (cause) { handleActionError(cause, setAuthenticated, setDataError); } finally { setActionBusy(false); } }
+  async function acknowledge(id: number) { if (!authUser || actionBusy) return; setActionBusy(true); try { await api.guards.acknowledge(id); setToast("Đã xác nhận xem lịch"); await loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined, true); } catch (cause) { handleActionError(cause, setAuthenticated, setDataError); } finally { setActionBusy(false); } }
   async function submitRecord(id: number, record: GuardRecord) {
     if (!authUser || actionBusy) return;
     const resultCondition = record.condition === "Bình thường" ? "NORMAL" : record.condition === "Có sự việc" ? "INCIDENT" : "REQUIRES_REPORT";
     setActionBusy(true);
-    try { await api.guards.result(id, { resultCondition, resultContent: record.content, incidentNote: resultCondition === "NORMAL" ? null : record.incident }); setToast("Đã gửi ghi nhận ca gác"); setSelectedId(null); await loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined); }
+    try { await api.guards.result(id, { resultCondition, resultContent: record.content, incidentNote: resultCondition === "NORMAL" ? null : record.incident }); setToast("Đã gửi ghi nhận ca gác"); setSelectedId(null); await loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined, true); }
     catch (cause) { handleActionError(cause, setAuthenticated, setDataError); }
     finally { setActionBusy(false); }
   }
@@ -226,31 +350,110 @@ export default function Home() {
       void loadData(authUser, addDays(weekStart, days));
     }
   }
-  if (!authReady) return <main className="auth-loading" aria-label="Đang khôi phục phiên đăng nhập"><span/></main>;
+  if (!authReady) return <LoadingProgressModal progress={Math.max(loadProgress, 5)} message={loadMessage}/>;
   if (!authenticated) return <LoginScreen onLogin={login}/>
   return <div className="app-shell">
-    <header className="topbar"><button className="mobile-menu" onClick={() => setMobileNav((v) => !v)} aria-label="Mở menu"><Icon name="menu" /></button><UnitLogo compact/><div className="brand-copy"><strong>QUẢN LÝ TRUNG ĐỘI DÂN QUÂN</strong><span>Ban CHQS phường Bắc Cam Ranh · Dân quân thường trực</span></div><div className="topbar-spacer"/><BusinessClock value={dashboard?.businessTime} frozen={dashboard?.simulationEnabled} className="business-clock"/>{isCommander && <SimulationControls onChanged={() => { setFollowCurrentWeek(true); if (authUser) void loadData(authUser); }}/>}<NotificationBell/><div className="user-select-wrap"><div className="avatar">{isCommander ? "CH" : currentUser.split(" ").slice(-2).map((word) => word[0]).join("")}</div><div className="select-copy"><span>{isCommander ? "Chỉ huy · Ban CHQS phường" : "Chiến sĩ · Dân quân thường trực"}</span><strong>{isCommander ? "Chỉ huy" : currentUser}</strong></div></div><button className="logout-button" onClick={() => void logout()}>Đăng xuất</button></header>
+    <header className="topbar"><button className="mobile-menu" onClick={() => setMobileNav((v) => !v)} aria-label="Mở menu"><Icon name="menu" /></button><UnitLogo compact/><div className="brand-copy"><strong>QUẢN LÝ TRUNG ĐỘI DÂN QUÂN</strong><span>Ban CHQS phường Bắc Cam Ranh · Dân quân thường trực</span></div><div className="topbar-spacer"/><BusinessClock value={dashboard?.businessTime} frozen={dashboard?.simulationEnabled} className="business-clock"/><NotificationBell key={authUser?.username ?? "anonymous"} accountKey={authUser?.username ?? "anonymous"}/><div className="user-select-wrap"><div className="avatar">{isCommander ? "CH" : currentUser.split(" ").slice(-2).map((word) => word[0]).join("")}</div><div className="select-copy"><span>{isCommander ? "Chỉ huy · Ban CHQS phường" : "Chiến sĩ · Dân quân thường trực"}</span><strong>{isCommander ? "Chỉ huy" : currentUser}</strong></div></div><button className="logout-button" onClick={() => void logout()}>Đăng xuất</button></header>
     <AppSidebar active={view as SidebarItem} commander={isCommander} open={mobileNav} onClose={() => setMobileNav(false)} onSelect={(item) => setView(item as View)}/>
+    {dataLoading && !dashboard && <LoadingProgressModal progress={loadProgress} message={loadMessage}/>}
     <main className="main-content">
-      {dataLoading && <div className="panel data-state">Đang tải dữ liệu...</div>}
+      {dataLoading && dashboard && <InlineLoadingIndicator message="Đang cập nhật dữ liệu mới..."/>}
       {dataError && <div className="panel data-state error">{dataError} <button className="text-button" onClick={() => authUser && void loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined)}>Thử lại</button></div>}
-      {!dataLoading && !dataError && view === "overview" && (isCommander ? <CommanderDashboard schedules={schedules} dashboard={dashboard} workItems={workItems} areaItems={areaItems} notifications={notifications} activities={activityLogs} onOpen={setSelectedId} onOpenWork={setWorkItemDetail} onNavigate={() => setView("schedules")}/> : <SoldierDashboard soldier={currentUser} dashboard={dashboard} schedules={schedules} workItems={workItems} areaItems={areaItems} notifications={notifications} onOpen={setSelectedId} onOpenWork={setWorkItemDetail} onNavigate={() => setView("schedules")}/>)}
-      {view === "schedules" && (isCommander ? <><CommanderSchedules schedules={schedules} onOpen={setSelectedId} onEdit={openEdit} onCreate={openCreate}/><WeeklyRosterBoard roster={weeklyRoster} onOpen={(dayIndex, shiftIndex) => setSelectedWeeklySlot({ dayIndex, shiftIndex })} onPrevious={() => changeWeek(-7)} onNext={() => changeWeek(7)}/></> : <><MySchedules soldier={currentUser} schedules={schedules} onOpen={setSelectedId}/><div className="soldier-roster-heading"><span>THỜI KHÓA BIỂU TOÀN ĐƠN VỊ</span><h2>Toàn bộ ca trực trong tuần</h2><p>Chiến sĩ có thể xem phân công của tất cả các ca và mở từng ô để xem ghi chú bàn giao.</p></div><WeeklyRosterBoard roster={weeklyRoster} onOpen={(dayIndex, shiftIndex) => setSelectedWeeklySlot({ dayIndex, shiftIndex })} onPrevious={() => changeWeek(-7)} onNext={() => changeWeek(7)}/></>)}
-      {!dataLoading && view === "soldiers" && isCommander && <SoldierDirectory soldiers={soldiers} onCreated={() => authUser ? loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined) : Promise.resolve()}/>}
+      {!dataError && view === "overview" && (isCommander ? <CommanderDashboard schedules={schedules} dashboard={dashboard} workItems={workItems} areaItems={areaItems} notifications={notifications} activities={activityLogs} onOpen={setSelectedId} onOpenWork={setWorkItemDetail} onNavigate={() => setView("schedules")}/> : <SoldierDashboard soldier={currentUser} dashboard={dashboard} schedules={schedules} workItems={workItems} areaItems={areaItems} notifications={notifications} onOpen={setSelectedId} onOpenWork={setWorkItemDetail} onNavigate={() => setView("schedules")}/>)}
+      {view === "schedules" && (isCommander ? <><GuardWeekSignPanel signOff={guardWeekSignOff} hasSchedule={schedules.length > 0} onSign={() => { setActionError(""); setGuardWeekSignOpen(true); }}/><CommanderSchedules schedules={schedules} onOpen={setSelectedId} onEdit={openEdit} onCreate={openCreate}/><WeeklyRosterBoard roster={weeklyRoster} onPreview={() => setGuardPrintOpen(true)} onOpen={(dayIndex, shiftIndex) => setSelectedWeeklySlot({ dayIndex, shiftIndex })} onPrevious={() => changeWeek(-7)} onNext={() => changeWeek(7)}/></> : <><MySchedules soldier={currentUser} schedules={schedules} onOpen={setSelectedId}/><div className="soldier-roster-heading"><span>THỜI KHÓA BIỂU TOÀN ĐƠN VỊ</span><h2>Toàn bộ ca trực trong tuần</h2><p>Chiến sĩ có thể xem phân công của tất cả các ca và mở từng ô để xem ghi chú bàn giao.</p></div><WeeklyRosterBoard roster={weeklyRoster} onPreview={() => setGuardPrintOpen(true)} onOpen={(dayIndex, shiftIndex) => setSelectedWeeklySlot({ dayIndex, shiftIndex })} onPrevious={() => changeWeek(-7)} onNext={() => changeWeek(7)}/></>)}
+      {view === "soldiers" && isCommander && <SoldierDirectory soldiers={soldiers} metadata={rosterMetadata} onChanged={() => authUser ? loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined, true) : Promise.resolve()}/>}
     </main>
-    <SiteFooter withSidebar/>
-    {guardWeekOpen && <WeekStartModal title="Tạo lịch gác tuần" initialDate={weekStart || dashboard?.weekStartDate || ""} busy={actionBusy} onCancel={() => setGuardWeekOpen(false)} onConfirm={(date) => void createGuardWeek(date)}/>}
-    {editorOpen && <ScheduleEditor soldiers={soldiers} defaultDate={dashboard?.date} schedule={editingId ? schedules.find((item) => item.id === editingId) : undefined} busy={actionBusy} onClose={() => setEditorOpen(false)} onSave={saveSchedule}/>}
+    {guardWeekOpen && <GuardWeekSetupModal soldiers={soldiers} initialDate={weekStart || dashboard?.weekStartDate || ""} busy={actionBusy} error={actionError} onCancel={() => { setGuardWeekOpen(false); setActionError(""); }} onConfirm={(date, teams, officers) => void createGuardWeek(date, teams, officers)}/>}
+    {guardWeekSignOpen && <GuardWeekSignModal weekStart={weekStart} busy={actionBusy} error={actionError} onCancel={() => { setGuardWeekSignOpen(false); setActionError(""); }} onConfirm={(password, note) => void signGuardWeek(password, note)}/>}
+    {editorOpen && <GuardShiftEditor soldiers={soldiers} defaultDate={dashboard?.date} schedule={editingId ? schedules.find((item) => item.id === editingId) : undefined} busy={actionBusy} error={actionError} onClose={() => { setEditorOpen(false); setActionError(""); }} onSave={saveSchedule}/>}
       {selectedWeeklySlot && <WeeklySlotDetail day={weeklyRoster[selectedWeeklySlot.dayIndex]} shiftIndex={selectedWeeklySlot.shiftIndex} onClose={() => setSelectedWeeklySlot(null)}/>}
+    {guardPrintOpen && weeklyRoster.length > 0 && <SchedulePreview orientation="landscape" onClose={() => setGuardPrintOpen(false)} onDownload={() => printPdfFile(reportFilename("lich-gac-cong", weeklyRoster[0].date, weeklyRoster[6].date))}><GuardRosterReport roster={weeklyRoster} signOff={guardWeekSignOff}/></SchedulePreview>}
     {selected && <ScheduleDetail schedule={!isCommander && selected.occurrenceStatus === "COMPLETED" && !selected.guardRecord ? { ...selected, status: "PUBLISHED" } : selected} isCommander={isCommander} onClose={() => setSelectedId(null)} onEdit={() => openEdit(selected.id)} onStatus={updateStatus} onAcknowledge={acknowledge} onRecord={submitRecord}/>}
     {selected && isCommander && <AssignmentProgress schedule={selected}/>}
     {workItemDetail && <WorkItemDetail
       item={workItemDetail}
       onClose={() => { setWorkItemDetail(null); window.history.replaceState({}, "", "/"); }}
     />}
-    {actionBusy && !editorOpen && !guardWeekOpen && <div className="modal-layer"><button className="modal-backdrop" disabled aria-label="Đang xử lý"/><div className="module-confirm"><h2>Đang xử lý...</h2><p>Vui lòng chờ hệ thống cập nhật dữ liệu.</p></div></div>}
+    {confirmation}
     {toast && <div className="toast"><span><Icon name="check" size={17}/></span>{toast}</div>}
   </div>;
+}
+
+function buildBalancedGuardTeams(soldiers: Soldier[]) {
+  const result: number[][] = [];
+  const groups = Array.from(new Map(soldiers.filter((soldier) => soldier.active && soldier.guardEligible).map((soldier) => [soldier.squad?.id ?? -soldier.id, [] as Soldier[]])).keys())
+    .map((key) => soldiers.filter((soldier) => soldier.active && soldier.guardEligible && (soldier.squad?.id ?? -soldier.id) === key));
+  groups.forEach((active) => {
+    if (active.length < 2) return;
+    const teamCount = Math.ceil(active.length / 3);
+    const threePersonTeams = active.length - teamCount * 2;
+    let cursor = 0;
+    for (let index = 0; index < teamCount; index++) {
+      const size = index < threePersonTeams ? 3 : 2;
+      result.push(active.slice(cursor, cursor + size).map((soldier) => soldier.id));
+      cursor += size;
+    }
+  });
+  return result;
+}
+
+function personInitials(name: string) {
+  return name.trim().split(/\s+/).slice(-2).map((word) => word[0]).join("").toLocaleUpperCase("vi");
+}
+
+function compactPersonName(name: string) {
+  return name.trim();
+}
+
+function GuardWeekSetupModal({ soldiers, initialDate, busy, error, onCancel, onConfirm }: { soldiers: Soldier[]; initialDate: string; busy: boolean; error: string; onCancel: () => void; onConfirm: (date: string, teams: GuardTeamInput[], dailyDutyOfficerIds: number[]) => void }) {
+  const squads = Array.from(new Map(soldiers.filter((soldier) => soldier.squad).map((soldier) => [soldier.squad!.id, soldier.squad!])).values()).sort((a, b) => a.displayOrder - b.displayOrder);
+  const [squadId, setSquadId] = useState<number | null>(squads[0]?.id ?? null);
+  const active = soldiers.filter((soldier) => soldier.active && soldier.guardEligible);
+  const dutyCandidates = soldiers.filter((soldier) => soldier.active && soldier.squad?.id === squadId);
+  const [date, setDate] = useState(initialDate);
+  const [teams, setTeams] = useState<number[][]>(() => buildBalancedGuardTeams(active));
+  const [dutyOfficerIds, setDutyOfficerIds] = useState<number[]>(() => soldiers.filter((soldier) => soldier.active && soldier.squad?.id === (squads[0]?.id ?? null)).slice(0, 7).map((soldier) => soldier.id));
+  const [localError, setLocalError] = useState("");
+  const usedIds = teams.flat();
+  const unassigned = active.filter((soldier) => !usedIds.includes(soldier.id));
+  function updateMember(teamIndex: number, memberIndex: number, soldierId: number) {
+    setTeams((current) => current.map((team, index) => index === teamIndex
+      ? team.map((id, position) => position === memberIndex ? soldierId : id) : team));
+    setLocalError("");
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (new Date(`${date}T12:00:00+07:00`).getUTCDay() !== 1) { setLocalError("Ngày bắt đầu tuần phải là Thứ Hai."); return; }
+    if (usedIds.length < 12) { setLocalError("Cần chọn ít nhất 12 chiến sĩ để bảo đảm tối đa 2 ca/ngày và không trực đêm liên tiếp."); return; }
+    if (new Set(usedIds).size !== usedIds.length) { setLocalError("Một chiến sĩ không được nằm trong hai tổ gác."); return; }
+    if (teams.some((team) => team.length < 2 || team.length > 3)) { setLocalError("Mỗi tổ gác phải có từ 2 đến 3 người."); return; }
+    if (dutyOfficerIds.length !== 7 || dutyOfficerIds.some((id) => !dutyCandidates.some((soldier) => soldier.id === id))) { setLocalError("Phải chọn đủ 7 người trực ban thuộc cùng tiểu đội."); return; }
+    if (new Set(dutyOfficerIds).size !== 7) { setLocalError("Mỗi người chỉ được trực ban một ngày trong tuần."); return; }
+    onConfirm(date, teams.map((soldierIds) => ({ soldierIds })), dutyOfficerIds);
+  }
+  return <div className="modal-layer"><button className="modal-backdrop" disabled={busy} onClick={onCancel} aria-label="Đóng"/><form className="modal guard-week-setup" onSubmit={submit}>
+    <div className="modal-head"><div><span>TẠO LỊCH GÁC TỰ ĐỘNG</span><h2>Chọn tổ gác và tuần thực hiện</h2><p>Mỗi tổ 2–3 người; hệ thống luân phiên cặp, tối đa 2 ca/ngày và không xếp hai đêm liên tiếp.</p></div><button type="button" className="modal-close" disabled={busy} onClick={onCancel}><Icon name="close"/></button></div>
+    <div className="form-body"><div className="form-grid two"><label><span>Ngày bắt đầu tuần (Thứ Hai)</span><input required type="date" value={date} onChange={(event) => { setDate(event.target.value); setLocalError(""); }}/></label><label><span>Tiểu đội trực ban</span><select value={squadId ?? ""} onChange={(event) => { const value = Number(event.target.value); setSquadId(value); setDutyOfficerIds(soldiers.filter((soldier) => soldier.active && soldier.squad?.id === value).slice(0, 7).map((soldier) => soldier.id)); setLocalError(""); }}>{squads.map((squad) => <option value={squad.id} key={squad.id}>{squad.name}</option>)}</select><small>Chọn 7 người trực ban theo từng ngày; tổ gác vẫn lấy toàn bộ quân số đủ điều kiện.</small></label></div>
+      <div className="guard-rule-summary"><span><b>2</b> người/ca</span><span><b>≤ 2</b> ca/ngày</span><span><b>21:00–05:00</b> là ca đêm</span><span><b>0</b> đêm liên tiếp</span></div>
+      <section className="daily-duty-officers"><header><strong>Người trực ban theo ngày</strong><small>Có thể thay đổi từng ngày, không bắt buộc là tiểu đội trưởng.</small></header><div>{Array.from({ length: 7 }, (_, dayIndex) => <label key={dayIndex}><span>Ngày {dayIndex + 1}</span><select value={dutyOfficerIds[dayIndex] ?? ""} onChange={(event) => setDutyOfficerIds((current) => Array.from({ length: 7 }, (_, index) => index === dayIndex ? Number(event.target.value) : current[index] ?? dutyCandidates[index % Math.max(dutyCandidates.length, 1)]?.id))}><option value="">Chọn người trực ban</option>{dutyCandidates.map((soldier) => <option key={soldier.id} value={soldier.id}>{compactPersonName(soldier.fullName)}</option>)}</select></label>)}</div></section>
+      <div className="guard-team-toolbar"><div><strong>{teams.length} tổ gác · {usedIds.length} chiến sĩ</strong><small>Trong tổ 3 người, các cặp A–B, A–C và B–C được xoay vòng.</small></div><button type="button" className="btn btn-outline" disabled={busy} onClick={() => setTeams(buildBalancedGuardTeams(active))}>Chia tổ cân bằng</button></div>
+      <div className="guard-team-list">{teams.map((team, teamIndex) => <section key={teamIndex}><header><strong>Tổ {String(teamIndex + 1).padStart(2, "0")}</strong><span>{team.length === 3 ? "3 cặp luân phiên" : "1 cặp cố định"}</span></header><div className="guard-team-members">{team.map((soldierId, memberIndex) => { const selectedSoldier = active.find((soldier) => soldier.id === soldierId); return <label className="guard-team-member" key={memberIndex} title={selectedSoldier?.fullName}><span className="guard-member-avatar">{personInitials(selectedSoldier?.fullName ?? "Chiến sĩ")}</span><select value={soldierId} aria-label={`Thành viên ${memberIndex + 1} của tổ ${teamIndex + 1}`} disabled={busy} onChange={(event) => updateMember(teamIndex, memberIndex, Number(event.target.value))}>{active.map((soldier) => <option key={soldier.id} value={soldier.id} disabled={usedIds.includes(soldier.id) && soldier.id !== soldierId}>{compactPersonName(soldier.fullName)}</option>)}</select></label>; })}{team.length < 3 && unassigned.length > 0 && <button type="button" className="team-member-button" onClick={() => setTeams((current) => current.map((value, index) => index === teamIndex ? [...value, unassigned[0].id] : value))}>+ Thêm người</button>}{team.length > 2 && <button type="button" className="team-member-remove" onClick={() => setTeams((current) => current.map((value, index) => index === teamIndex ? value.slice(0, -1) : value))}>Bớt</button>}</div></section>)}</div>
+      {unassigned.length > 0 && <p className="guard-unassigned"><strong>Chưa xếp tổ:</strong> {unassigned.map((soldier) => soldier.fullName).join(", ")}</p>}
+      {(localError || error) && <p className="form-error" role="alert">{localError || error}</p>}
+    </div><div className="modal-actions"><button type="button" className="btn btn-secondary" disabled={busy} onClick={onCancel}>Hủy</button><button className="btn btn-primary" disabled={busy} type="submit">{busy ? "Đang tạo lịch..." : "Tạo và tự động phân công"}</button></div>
+  </form></div>;
+}
+
+function GuardWeekSignPanel({ signOff, hasSchedule, onSign }: { signOff: GuardWeekSignOff | null; hasSchedule: boolean; onSign: () => void }) {
+  if (!hasSchedule) return null;
+  return <section className={`guard-sign-panel ${signOff?.signed ? "signed" : ""}`}><div><Icon name="shield" size={22}/><p><strong>{signOff?.signed ? "Lịch tuần đã được ký chốt" : "Lịch tuần chưa ký chốt"}</strong><span>{signOff?.signed && signOff.signedBy && signOff.signedAt ? `${signOff.signedBy.fullName} · ${new Date(signOff.signedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}` : "Chỉ ký sau khi toàn bộ 84 ca đã kết thúc; kết quả còn trống sẽ được điền An toàn, bình thường."}</span></p></div>{signOff?.signed ? <code title={signOff.dataHash ?? ""}>{signOff.dataHash?.slice(0, 16)}…</code> : <button className="btn btn-primary" onClick={onSign}>Ký chốt tuần</button>}</section>;
+}
+
+function GuardWeekSignModal({ weekStart, busy, error, onCancel, onConfirm }: { weekStart: string; busy: boolean; error: string; onCancel: () => void; onConfirm: (password: string, note: string) => void }) {
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [note, setNote] = useState("");
+  return <div className="modal-layer"><button className="modal-backdrop" disabled={busy} onClick={onCancel} aria-label="Đóng"/><form className="module-confirm guard-sign-modal" onSubmit={(event) => { event.preventDefault(); onConfirm(password, note); }}><div className="module-confirm-icon"><Icon name="shield"/></div><h2>Ký chốt lịch gác tuần</h2><p>Tuần bắt đầu {weekStart ? formatDate(weekStart) : "—"}. Sau khi ký, mọi ca trong tuần sẽ bị khóa chỉnh sửa.</p><label><span>Mật khẩu Chỉ huy</span><span className="password-input"><input required type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)}/><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}><Icon name="eye" size={18}/></button></span></label><label><span>Ghi chú ký chốt</span><textarea rows={3} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)}/></label>{error && <p className="form-error" role="alert">{error}</p>}<small>Đây là xác nhận điện tử nội bộ, có lưu người ký, thời điểm và mã SHA-256 của dữ liệu tuần.</small><div><button type="button" className="btn btn-secondary" disabled={busy} onClick={onCancel}>Hủy</button><button className="btn btn-primary" disabled={busy} type="submit">{busy ? "Đang ký..." : "Xác nhận ký chốt"}</button></div></form></div>;
 }
 
 function addDays(date: string, days: number) {
@@ -270,22 +473,30 @@ function mapGuardShift(item: GuardShift, currentUsername?: string): GuardSchedul
   };
 }
 
-function buildWeeklyRoster(schedules: GuardSchedule[], from: string): WeeklyRosterDay[] {
+function buildWeeklyRoster(schedules: GuardSchedule[], from: string, workItems: WorkItem[] = []): WeeklyRosterDay[] {
   if (!from) return [];
   const starts = [7, 9, 11, 13, 15, 17, 19, 21, 23, 1, 3, 5];
   return Array.from({ length: 7 }, (_, dayIndex) => {
     const date = addDays(from, dayIndex);
     const assignments = Array(12).fill("") as string[];
     const slots: NonNullable<WeeklyRosterDay["slots"]> = Array.from({ length: 12 }, () => ({ id: null, status: "upcoming", label: "Chưa phân công", note: "Chưa có ca gác trong khung giờ này.", location: "Cổng chính" }));
-    schedules.filter((item) => item.date === date && item.status !== "CANCELLED").forEach((item) => {
+    schedules.filter((item) => operationalGuardDate(item) === date && item.status !== "CANCELLED").forEach((item) => {
       const hour = Number(item.startTime.slice(0, 2));
       const index = starts.reduce((best, value, candidate) => Math.abs(value - hour) < Math.abs(starts[best] - hour) ? candidate : best, 0);
       assignments[index] = item.assignedSoldiers.join(", ");
       const incident = item.assignments.find((assignment) => assignment.incidentNote)?.incidentNote;
-      slots[index] = { id: item.id, status: item.hasIncident ? "incident" : item.occurrenceStatus === "COMPLETED" ? "completed" : "upcoming", label: item.hasIncident ? "Có sự cố" : item.occurrenceStatus === "COMPLETED" ? "Đã trực" : item.occurrenceStatus === "ONGOING" ? "Đang trực" : "Chưa trực", note: incident || item.guardRecord?.content || item.note || "Không có ghi chú.", location: item.location };
+      slots[index] = { id: item.id, status: item.hasIncident ? "incident" : item.occurrenceStatus === "COMPLETED" ? "completed" : item.occurrenceStatus === "ONGOING" ? "ongoing" : "upcoming", label: item.hasIncident ? "Có sự cố" : item.occurrenceStatus === "COMPLETED" ? "Đã trực" : item.occurrenceStatus === "ONGOING" ? "Đang trực" : "Chưa trực", note: incident || item.guardRecord?.content || item.note || "Không có ghi chú.", location: item.location };
     });
-    return { date, dutyOfficer: "Dữ liệu ca gác", assignments, slots };
+    const dutyOfficerFromWork = [...new Set(workItems.filter((item) => item.workDate === date && /^TBb\s*:/i.test(item.dutyLeader ?? ""))
+      .map((item) => (item.dutyLeader as string).replace(/^TBb\s*:\s*/i, "").trim()).filter(Boolean))].join(", ");
+    const dutyOfficerFromGuard = schedules.find((item) => operationalGuardDate(item) === date)?.note?.match(/^Trực ban:\s*([^.]*)\./i)?.[1]?.trim() ?? "";
+    const dutyOfficer = dutyOfficerFromWork || dutyOfficerFromGuard;
+    return { date, dutyOfficer, assignments, slots };
   });
+}
+
+function operationalGuardDate(item: GuardSchedule) {
+  return Number(item.startTime.slice(0, 2)) < 7 ? addDays(item.date, -1) : item.date;
 }
 
 function handleActionError(cause: unknown, setAuthenticated: (value: boolean) => void, setError: (value: string) => void) {
@@ -301,19 +512,19 @@ function formatConflictWarning(messages: string[]) {
 function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) { return <div className="page-heading"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div>{action}</div>; }
 function StatCard({ icon, label, value, note, tone }: { icon: IconName; label: string; value: number | string; note: string; tone: string }) { const display = typeof value === "number" ? value.toString().padStart(2, "0") : value; return <div className="stat-card"><div className={`stat-icon ${tone}`}><Icon name={icon}/></div><div className="stat-copy"><span>{label}</span><strong>{display}</strong><small>{note}</small></div></div>; }
 
-type WeeklySlotStatus = "completed" | "incident" | "upcoming";
+type WeeklySlotStatus = "completed" | "ongoing" | "incident" | "upcoming";
 
 function getWeeklySlotInfo(day: WeeklyRosterDay, shiftIndex: number): { status: WeeklySlotStatus; label: string; note: string; id: number | null; location: string } {
   return day.slots?.[shiftIndex] ?? { status: "upcoming", label: "Chưa phân công", note: "Chưa có ca gác trong khung giờ này.", id: null, location: "Cổng chính" };
 }
 
-function WeeklyRosterBoard({ roster, onOpen, onPrevious, onNext }: { roster: WeeklyRosterDay[]; onOpen: (dayIndex: number, shiftIndex: number) => void; onPrevious: () => void; onNext: () => void }) {
+function WeeklyRosterBoard({ roster, onPreview, onOpen, onPrevious, onNext }: { roster: WeeklyRosterDay[]; onPreview: () => void; onOpen: (dayIndex: number, shiftIndex: number) => void; onPrevious: () => void; onNext: () => void }) {
   return <section className="panel weekly-roster">
     <div className="weekly-roster-head">
-      <div><span>BAN CHQS PHƯỜNG BẮC CAM RANH · TRUNG ĐỘI DÂN QUÂN THƯỜNG TRỰC</span><h2>Lịch gác cổng</h2><p>Từ {shortDate(roster[0]?.date ?? "")} đến {shortDate(roster[6]?.date ?? "")}</p></div>
-      <div><div className="week-legend"><span><i className="legend-completed"/>Đã trực</span><span><i className="legend-incident"/>Có sự cố</span><span><i className="legend-upcoming"/>Chưa trực</span></div><div className="week-navigation"><button className="btn btn-outline" onClick={onPrevious}>‹ Tuần trước</button><button className="btn btn-outline" onClick={onNext}>Tuần sau ›</button></div></div>
+      <div><span>BAN CHQS PHƯỜNG BẮC CAM RANH · TRUNG ĐỘI DÂN QUÂN THƯỜNG TRỰC</span><h2>Lịch gác cổng</h2><p>Từ {shortDate(roster[0]?.date ?? "")} đến {shortDate(roster[6]?.date ?? "")} · Mỗi ngày trực tính từ 07:00 đến 07:00 hôm sau</p></div>
+      <div><div className="week-legend"><span><i className="legend-completed"/>Đã trực</span><span><i className="legend-ongoing"/>Đang trực</span><span><i className="legend-upcoming"/>Chưa trực</span></div><div className="week-navigation"><PdfPreviewButton onClick={onPreview}/><button className="btn btn-outline" onClick={onPrevious}>‹ Tuần trước</button><button className="btn btn-outline" onClick={onNext}>Tuần sau ›</button></div></div>
     </div>
-    <div className="weekly-roster-scroll"><table className="weekly-table"><thead><tr><th>Thời gian</th>{roster.map((day) => <th key={day.date}>{shortDate(day.date)}<small>{day.dutyOfficer}</small></th>)}</tr></thead><tbody>{WEEKLY_SHIFT_TIMES.map((time, shiftIndex) => <tr key={time}><th>{time}</th>{roster.map((day, dayIndex) => {
+    <div className="weekly-roster-scroll"><table className="weekly-table"><thead><tr><th>Thời gian</th>{roster.map((day) => <th key={day.date}>{shortDate(day.date)}<small>{day.dutyOfficer ? `TBb: ${day.dutyOfficer}` : "TBb: —"}</small></th>)}</tr></thead><tbody>{WEEKLY_SHIFT_TIMES.map((time, shiftIndex) => <tr key={time}><th>{time}</th>{roster.map((day, dayIndex) => {
       const info = getWeeklySlotInfo(day, shiftIndex);
       const assignedNames = day.assignments[shiftIndex]?.split(", ").filter(Boolean) ?? [];
       return <td key={`${day.date}-${time}`}><button type="button" className={`duty-cell duty-${info.status}`} onClick={() => onOpen(dayIndex, shiftIndex)}><strong className="duty-names">{assignedNames.length ? assignedNames.map((name) => <span key={name} title={name}>{name}</span>) : <span>—</span>}</strong><small title={info.label}>{info.label}</small></button></td>;
@@ -322,10 +533,10 @@ function WeeklyRosterBoard({ roster, onOpen, onPrevious, onNext }: { roster: Wee
   </section>;
 }
 function dashboardItems(schedules: WorkSchedule[], user: AuthUser) {
+  void user;
   return schedules
     .filter((schedule) => schedule.status === "PUBLISHED")
-    .flatMap((schedule) => schedule.items)
-    .filter((item) => user.role === "COMMANDER" || item.assignedSoldiers.some((soldier) => soldier.id === user.id));
+    .flatMap((schedule) => schedule.items);
 }
 
 function taskPeriod(item: WorkItem) {
@@ -351,7 +562,9 @@ function TaskOverview({ title, kicker, items, today, href, onOpen }: { title: st
 }
 
 function NotificationOverview({ items }: { items: NotificationItem[] }) {
-  const link = (item: NotificationItem) => item.referenceType === "GUARD_SHIFT" ? `/?view=schedules&guardShift=${item.referenceId}` : `/?workItem=${item.referenceId}`;
+  const link = (item: NotificationItem) => item.referenceType === "GUARD_SHIFT"
+    ? `/?view=schedules&guardShift=${item.referenceId}`
+    : item.referenceType === "LEAVE_REQUEST" ? `/leave-requests?request=${item.referenceId}` : `/?workItem=${item.referenceId}`;
   return <section className="panel dashboard-notifications"><div className="panel-head"><div><span className="section-kicker">THÔNG TIN CẦN CHÚ Ý</span><h2>Thông báo mới</h2></div><span className="activity-count">{items.filter((item) => !item.readAt).length} chưa đọc</span></div><div>{items.slice(0, 5).map((item) => <a key={item.id} href={link(item)} className={item.readAt ? "read" : "unread"}><i/><span><strong>{item.title}</strong><small>{item.content}</small></span><Icon name="chevron" size={15}/></a>)}</div>{!items.length && <EmptyState>Chưa có thông báo mới.</EmptyState>}</section>;
 }
 
@@ -378,19 +591,23 @@ const ACTIVITY_LABELS: Record<ActivityAction, string> = {
   GUARD_SCHEDULE_CHANGED: "Đổi thông tin ca trực",
   GUARD_ASSIGNMENTS_CHANGED: "Đổi phân công ca trực",
   GUARD_CANCELLED: "Hủy ca trực",
+  GUARD_WEEK_SIGNED: "Ký chốt lịch gác tuần",
   WORK_SCHEDULE_CREATED: "Tạo lịch công tác",
   WORK_SCHEDULE_UPDATED: "Chỉnh sửa lịch công tác",
   WORK_SCHEDULE_PUBLISHED: "Công bố lịch công tác",
   WORK_ITEM_CREATED: "Thêm nhiệm vụ",
   WORK_ITEM_UPDATED: "Chỉnh sửa nhiệm vụ",
   WORK_ITEM_REMOVED: "Xóa nhiệm vụ",
+  LEAVE_REQUEST_SUBMITTED: "Gửi đơn xin tranh thủ",
+  LEAVE_REQUEST_APPROVED: "Duyệt đơn xin tranh thủ",
+  LEAVE_REQUEST_REJECTED: "Không duyệt đơn xin tranh thủ",
   GUARD_ACKNOWLEDGED: "Xác nhận nhận lịch",
   GUARD_RESULT_SUBMITTED: "Gửi kết quả nhiệm vụ",
   GUARD_INCIDENT_REPORTED: "Ghi nhận sự cố",
 };
 
 function ActivityTimeline({ activities }: { activities: ActivityLog[] }) {
-  const targetLabel = (activity: ActivityLog) => activity.targetType === "GUARD_SHIFT" ? "Ca trực" : activity.targetType === "WORK_SCHEDULE" ? "Lịch công tác" : "Nhiệm vụ";
+  const targetLabel = (activity: ActivityLog) => activity.targetType === "GUARD_SHIFT" ? "Ca trực" : activity.targetType === "GUARD_WEEK" ? "Tuần gác" : activity.targetType === "WORK_SCHEDULE" ? "Lịch công tác" : "Nhiệm vụ";
   const time = (value: string) => new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
   return <section className="panel activity-panel">
     <div className="panel-head"><div><span className="section-kicker">TRUY VẾT NGHIỆP VỤ</span><h2>Lịch sử hoạt động gần đây</h2></div><span className="activity-count">{activities.length} hoạt động mới nhất</span></div>
@@ -423,28 +640,44 @@ function MySchedules({ soldier, schedules, onOpen }: { soldier: string; schedule
   return <><PageHeading eyebrow="NHIỆM VỤ CÁ NHÂN" title="Lịch gác của tôi" description="Các ca gác đã được Chỉ huy công bố và phân công cho đồng chí."/><div className="tabs"><button className={tab === "upcoming" ? "active" : ""} onClick={() => setTab("upcoming")}>Sắp tới <span>{own.filter((item) => item.status === "PUBLISHED").length}</span></button><button className={tab === "completed" ? "active" : ""} onClick={() => setTab("completed")}>Đã hoàn thành <span>{own.filter((item) => item.status === "COMPLETED").length}</span></button></div><div className="my-schedule-grid">{filtered.map((item) => <button className="my-shift-card" key={item.id} onClick={() => onOpen(item.id)}><div className="my-card-top"><div><span>{shortDate(item.date)}</span><strong>{formatDate(item.date)}</strong></div><StatusBadge status={item.status}/></div><div className="my-card-time"><Icon name="clock" size={21}/><strong>{item.startTime} – {item.endTime}</strong></div><div className="my-card-place"><Icon name="pin" size={17}/><div><span>Vị trí trực</span><strong>{item.location}</strong></div></div><div className="my-card-foot"><span className={item.acknowledged ? "ack yes" : "ack"}>{item.acknowledged ? <Icon name="check" size={14}/> : <Icon name="eye" size={14}/>} {item.acknowledged ? "Đã xác nhận xem" : "Chưa xác nhận xem"}</span><Icon name="chevron" size={17}/></div></button>)}</div>{!filtered.length && <div className="panel"><EmptyState>{tab === "upcoming" ? "Chưa có ca gác sắp tới." : "Chưa có ca gác đã hoàn thành."}</EmptyState></div>}</>;
 }
 
-function SoldierDirectory({ soldiers, onCreated }: { soldiers: Soldier[]; onCreated: () => Promise<unknown> }) {
+function SoldierDirectory({ soldiers, metadata, onChanged }: { soldiers: Soldier[]; metadata: RosterMetadata; onChanged: () => Promise<unknown> }) {
+  const emptyForm: SoldierCreateInput = { username: "", password: "", fullName: "", rankOrPosition: "Chiến sĩ DQTT", active: true, squadId: metadata.squads[0]?.id ?? null, dutyTagIds: [] };
   const [search, setSearch] = useState(""); const [activeOnly, setActiveOnly] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false); const [busy, setBusy] = useState(false); const [formError, setFormError] = useState("");
-  const [form, setForm] = useState({ username: "", password: "Demo@123", fullName: "", rankOrPosition: "Chiến sĩ DQTT", active: true });
-  async function createSoldier(event: FormEvent) {
+  const [editing, setEditing] = useState<Soldier | null | undefined>(undefined); const [busy, setBusy] = useState(false); const [formError, setFormError] = useState("");
+  const [showPassword, setShowPassword] = useState(false); const [form, setForm] = useState(emptyForm);
+  const [newTag, setNewTag] = useState(""); const [newTagGuardEligible, setNewTagGuardEligible] = useState(true); const [editingTagId, setEditingTagId] = useState<number | null>(null);
+  function openCreate() { setEditing(null); setForm({ ...emptyForm, squadId: metadata.squads[0]?.id ?? null }); setFormError(""); setShowPassword(false); }
+  function openEdit(soldier: Soldier) { setEditing(soldier); setForm({ username: soldier.username, password: "", fullName: soldier.fullName, rankOrPosition: soldier.rankOrPosition || "Chiến sĩ DQTT", active: soldier.active, squadId: soldier.squad?.id ?? null, dutyTagIds: soldier.dutyTags.map((tag) => tag.id) }); setFormError(""); setShowPassword(false); }
+  async function saveSoldier(event: FormEvent) {
     event.preventDefault(); if (busy) return; setBusy(true); setFormError("");
     try {
-      await api.createSoldier(form); await onCreated(); setCreateOpen(false);
-      setForm({ username: "", password: "Demo@123", fullName: "", rankOrPosition: "Chiến sĩ DQTT", active: true });
-    } catch (cause) { setFormError(cause instanceof Error ? cause.message : "Không thể tạo chiến sĩ."); }
+      if (editing) await api.updateSoldier(editing.id, { password: form.password || undefined, fullName: form.fullName, rankOrPosition: form.rankOrPosition, active: form.active, squadId: form.squadId, dutyTagIds: form.dutyTagIds });
+      else await api.createSoldier(form);
+      await onChanged(); setEditing(undefined);
+    } catch (cause) { setFormError(cause instanceof Error ? cause.message : "Không thể lưu thông tin chiến sĩ."); }
+    finally { setBusy(false); }
+  }
+  async function addTag() {
+    if (!newTag.trim() || busy) return; setBusy(true); setFormError("");
+    try {
+      const tag = editingTagId
+        ? await api.updateDutyTag(editingTagId, { name: newTag.trim(), guardEligible: newTagGuardEligible })
+        : await api.createDutyTag({ name: newTag.trim(), guardEligible: newTagGuardEligible });
+      if (!editingTagId) setForm((value) => ({ ...value, dutyTagIds: [...value.dutyTagIds, tag.id] }));
+      setNewTag(""); setEditingTagId(null); setNewTagGuardEligible(true); await onChanged();
+    }
+    catch (cause) { setFormError(cause instanceof Error ? cause.message : "Không thể lưu nhãn."); }
     finally { setBusy(false); }
   }
   const filtered = soldiers.filter((item) => (!activeOnly || item.active) && (!search || item.fullName.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi")) || item.username.toLowerCase().includes(search.toLowerCase())));
   return <>
-    <PageHeading eyebrow="QUẢN LÝ QUÂN SỐ" title="Danh sách chiến sĩ" description="Thông tin phân công lịch gác của Trung đội Dân quân thường trực." action={<button className="btn btn-primary" onClick={() => setCreateOpen(true)}><Icon name="plus" size={17}/> Thêm chiến sĩ</button>}/>
-    <section className="panel soldier-directory">
-      <div className="directory-head"><strong>Quân số trực</strong><span>{filtered.length}/{soldiers.length} đồng chí</span></div>
-      <div className="filters directory-filters"><label><span>Tìm kiếm</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tên hoặc tài khoản"/></label><label><span>Trạng thái</span><select value={activeOnly ? "active" : "all"} onChange={(event) => setActiveOnly(event.target.value === "active")}><option value="all">Tất cả</option><option value="active">Đang hoạt động</option></select></label></div>
-      <div className="directory-grid">{filtered.map((soldier) => <div className="person-card" key={soldier.id}><div className="person-avatar">{soldier.fullName.split(" ").slice(-2).map((word) => word[0]).join("")}</div><div><strong>{soldier.fullName}</strong><span>@{soldier.username} · {soldier.active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</span></div><dl><div><dt>Ca được phân công</dt><dd>{soldier.assignedShiftCount}</dd></div><div><dt>Đã hoàn thành</dt><dd>{soldier.completedShiftCount}</dd></div></dl><small>{soldier.rankOrPosition || "Chiến sĩ dân quân"}</small></div>)}</div>
-      {!filtered.length && <EmptyState>Không tìm thấy chiến sĩ phù hợp.</EmptyState>}
+    <PageHeading eyebrow="QUẢN LÝ QUÂN SỐ" title="Quân số theo tiểu đội" description="Theo dõi biên chế, nhiệm vụ và khả năng tham gia trực gác." action={<button className="btn btn-primary" onClick={openCreate}><Icon name="plus" size={17}/> Thêm chiến sĩ</button>}/>
+    <section className="panel duty-tag-management"><div><strong>Quản lý nhãn công tác</strong><small>Tạo mới hoặc sửa nhãn và quyền tham gia trực gác.</small></div><select value={editingTagId ?? ""} onChange={(event) => { const id = event.target.value ? Number(event.target.value) : null; const tag = metadata.dutyTags.find((item) => item.id === id); setEditingTagId(id); setNewTag(tag?.name ?? ""); setNewTagGuardEligible(tag?.guardEligible ?? true); }}><option value="">Tạo nhãn mới</option>{metadata.dutyTags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select><input value={newTag} onChange={(event) => setNewTag(event.target.value)} placeholder="Tên nhãn công tác"/><label><input type="checkbox" checked={newTagGuardEligible} onChange={(event) => setNewTagGuardEligible(event.target.checked)}/> Có thể trực gác</label><button type="button" className="btn btn-outline" disabled={busy || !newTag.trim()} onClick={() => void addTag()}>{editingTagId ? "Lưu thay đổi" : "Thêm nhãn"}</button></section>
+    <section className="panel soldier-directory"><div className="directory-head"><strong>Biên chế đơn vị</strong><span>{filtered.length}/{soldiers.length} đồng chí</span></div><div className="filters directory-filters"><label><span>Tìm kiếm</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tên hoặc tài khoản"/></label><label><span>Trạng thái</span><select value={activeOnly ? "active" : "all"} onChange={(event) => setActiveOnly(event.target.value === "active")}><option value="all">Tất cả</option><option value="active">Đang hoạt động</option></select></label></div>
+      <div className="squad-columns">{metadata.squads.map((squad) => { const members = filtered.filter((soldier) => soldier.squad?.id === squad.id); const leader = members.find((soldier) => soldier.dutyTags.some((tag) => tag.name === "Tiểu đội trưởng")); return <section className="squad-column" key={squad.id}><header><div><span>{squad.code}</span><div><strong>{squad.name}</strong><small>{members.length} đồng chí{leader ? ` · TĐT: ${compactPersonName(leader.fullName)}` : ""}</small></div></div></header><div className="squad-member-list">{members.map((soldier) => <button type="button" className="squad-member" key={soldier.id} onClick={() => openEdit(soldier)}><span className="person-avatar">{personInitials(soldier.fullName)}</span><span className="squad-member-copy"><strong title={soldier.fullName}>{compactPersonName(soldier.fullName)}</strong><small>{soldier.rankOrPosition || "Chiến sĩ DQTT"}</small><span className="duty-tag-row">{soldier.dutyTags.map((tag) => <i className={tag.guardEligible ? "" : "excluded"} key={tag.id}>{tag.name}</i>)}{!soldier.guardEligible && <i className="excluded">Không xếp gác</i>}</span></span></button>)}{!members.length && <small className="squad-empty">Chưa có chiến sĩ</small>}</div></section>; })}</div>
+      {filtered.some((soldier) => !soldier.squad) && <div className="unassigned-soldiers"><strong>Chưa xếp tiểu đội</strong>{filtered.filter((soldier) => !soldier.squad).map((soldier) => <button key={soldier.id} onClick={() => openEdit(soldier)}>{soldier.fullName}</button>)}</div>}
     </section>
-    {createOpen && <div className="modal-layer"><button className="modal-backdrop" disabled={busy} onClick={() => setCreateOpen(false)} aria-label="Đóng"/><form className="modal soldier-create-modal" onSubmit={createSoldier}><div className="modal-head"><div><span>QUẢN LÝ QUÂN SỐ</span><h2>Thêm chiến sĩ mới</h2><p>Tạo tài khoản cơ bản cho chiến sĩ thuộc đơn vị.</p></div><button type="button" className="modal-close" disabled={busy} onClick={() => setCreateOpen(false)}><Icon name="close"/></button></div><div className="form-body"><div className="form-grid two"><label><span>Họ và tên <b>*</b></span><input required value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })}/></label><label><span>Tên đăng nhập <b>*</b></span><input required minLength={3} pattern="[a-zA-Z0-9._-]+" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })}/></label><label><span>Mật khẩu <b>*</b></span><input required type="password" minLength={8} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })}/></label><label><span>Chức vụ</span><input value={form.rankOrPosition} onChange={(event) => setForm({ ...form, rankOrPosition: event.target.value })}/></label></div>{formError && <p className="form-error">{formError}</p>}</div><div className="modal-actions"><button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setCreateOpen(false)}>Hủy</button><button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Đang tạo..." : "Tạo chiến sĩ"}</button></div></form></div>}
+    {editing !== undefined && <div className="modal-layer"><button className="modal-backdrop" disabled={busy} onClick={() => setEditing(undefined)} aria-label="Đóng"/><form className="modal soldier-create-modal" onSubmit={saveSoldier}><div className="modal-head"><div><span>QUẢN LÝ QUÂN SỐ</span><h2>{editing ? "Cập nhật chiến sĩ" : "Thêm chiến sĩ mới"}</h2><p>Thông tin biên chế và phân loại công tác.</p></div><button type="button" className="modal-close" disabled={busy} onClick={() => setEditing(undefined)}><Icon name="close"/></button></div><div className="form-body"><div className="form-grid two"><label><span>Họ và tên <b>*</b></span><input required value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })}/></label><label><span>Tên đăng nhập <b>*</b></span><input required disabled={Boolean(editing)} minLength={3} pattern="[a-zA-Z0-9._-]+" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })}/></label><label><span>{editing ? "Mật khẩu mới (nếu đổi)" : "Mật khẩu *"}</span><span className="password-input"><input required={!editing} type={showPassword ? "text" : "password"} minLength={8} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })}/><button type="button" onClick={() => setShowPassword((value) => !value)}><Icon name="eye" size={18}/></button></span></label><label><span>Chức vụ</span><input value={form.rankOrPosition} onChange={(event) => setForm({ ...form, rankOrPosition: event.target.value })}/></label><label><span>Tiểu đội <b>*</b></span><select required value={form.squadId ?? ""} onChange={(event) => setForm({ ...form, squadId: Number(event.target.value) })}><option value="">Chọn tiểu đội</option>{metadata.squads.map((squad) => <option key={squad.id} value={squad.id}>{squad.name}</option>)}</select></label><label><span>Trạng thái</span><select value={form.active ? "active" : "inactive"} onChange={(event) => setForm({ ...form, active: event.target.value === "active" })}><option value="active">Đang hoạt động</option><option value="inactive">Ngừng hoạt động</option></select></label></div><div className="duty-tag-editor"><span>Nhãn công tác</span><div className="duty-tag-options">{metadata.dutyTags.map((tag) => <label key={tag.id} className={form.dutyTagIds.includes(tag.id) ? "selected" : ""}><input type="checkbox" checked={form.dutyTagIds.includes(tag.id)} onChange={() => setForm((value) => ({ ...value, dutyTagIds: value.dutyTagIds.includes(tag.id) ? value.dutyTagIds.filter((id) => id !== tag.id) : [...value.dutyTagIds, tag.id] }))}/><span>{tag.name}</span>{!tag.guardEligible && <small>Không xếp gác</small>}</label>)}</div><div className="new-duty-tag"><input value={newTag} onChange={(event) => setNewTag(event.target.value)} placeholder="Thêm nhãn khác..."/><label><input type="checkbox" checked={newTagGuardEligible} onChange={(event) => setNewTagGuardEligible(event.target.checked)}/> Có thể trực gác</label><button type="button" className="btn btn-outline" onClick={() => void addTag()}>Thêm nhãn</button></div></div>{formError && <p className="form-error">{formError}</p>}</div><div className="modal-actions"><button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setEditing(undefined)}>Hủy</button><button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Đang lưu..." : "Lưu thông tin"}</button></div></form></div>}
   </>;
 }
 
@@ -469,7 +702,44 @@ function AssignmentProgress({ schedule }: { schedule: GuardSchedule }) {
   </aside>;
 }
 
-function ScheduleEditor({ soldiers, defaultDate, schedule, busy = false, onClose, onSave }: { soldiers: Soldier[]; defaultDate?: string; schedule?: GuardSchedule; busy?: boolean; onClose: () => void; onSave: (values: GuardForm, publish: boolean) => void }) {
+function GuardShiftEditor({ soldiers, defaultDate, schedule, busy = false, error = "", onClose, onSave }: { soldiers: Soldier[]; defaultDate?: string; schedule?: GuardSchedule; busy?: boolean; error?: string; onClose: () => void; onSave: (values: GuardForm, publish: boolean) => void }) {
+  const activeSoldiers = soldiers.filter((item) => item.active);
+  const [form, setForm] = useState<GuardForm>(schedule ? {
+    date: schedule.date, startTime: schedule.startTime, endTime: schedule.endTime,
+    location: schedule.location, assignedSoldiers: [...schedule.assignedSoldiers],
+    status: schedule.status, note: schedule.note,
+  } : { ...EMPTY_FORM, date: defaultDate ?? vietnamToday(), assignedSoldiers: activeSoldiers.slice(0, 2).map((item) => item.fullName) });
+  const [search, setSearch] = useState("");
+  const candidates = activeSoldiers.filter((item) => !form.assignedSoldiers.includes(item.fullName)
+    && (!search || item.fullName.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi"))
+      || item.username.toLowerCase().includes(search.toLowerCase())));
+  function toggleSoldier(name: string) {
+    setForm((current) => ({ ...current, assignedSoldiers: current.assignedSoldiers.includes(name)
+      ? current.assignedSoldiers.filter((item) => item !== name)
+      : [...current.assignedSoldiers, name] }));
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    onSave(form, schedule?.managementStatus === "PUBLISHED");
+  }
+  return <div className="modal-layer">
+    <button className="modal-backdrop" disabled={busy} onClick={onClose} aria-label="Đóng"/>
+    <form className="modal editor-modal guard-shift-editor" onSubmit={submit}>
+      <div className="modal-head"><div><span>CẬP NHẬT PHÂN CÔNG</span><h2>{schedule ? "Chỉnh sửa ca gác" : "Tạo ca gác"}</h2><p>Điều chỉnh thời gian, ghi chú và gán chiến sĩ tương tự danh sách assignee.</p></div><button type="button" className="modal-close" disabled={busy} onClick={onClose}><Icon name="close"/></button></div>
+      <div className="form-body">
+        <div className="form-section-title"><span>1</span><div><strong>Thời gian thực hiện</strong><small>Hỗ trợ ca gác qua đêm</small></div></div>
+        <div className="form-grid three"><label><span>Ngày trực <b>*</b></span><input required type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })}/></label><label><span>Giờ bắt đầu <b>*</b></span><input required type="time" value={form.startTime} onChange={(event) => setForm({ ...form, startTime: event.target.value })}/></label><label><span>Giờ kết thúc <b>*</b></span><input required type="time" value={form.endTime} onChange={(event) => setForm({ ...form, endTime: event.target.value })}/></label></div>
+        <div className="form-section-title"><span>2</span><div><strong>Assignee ca gác</strong><small>Nhấn để thêm hoặc bỏ chiến sĩ khỏi ca</small></div></div>
+        <div className="assignee-picker"><div className="assignee-selected">{form.assignedSoldiers.map((name) => <button type="button" key={name} disabled={busy} onClick={() => toggleSoldier(name)}><span>{name.split(" ").slice(-2).map((word) => word[0]).join("")}</span>{name}<b>×</b></button>)}{!form.assignedSoldiers.length && <small>Chưa có chiến sĩ được phân công.</small>}</div><label><span>Tìm và thêm chiến sĩ</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nhập tên hoặc tài khoản..."/></label>{search && <div className="assignee-results">{candidates.slice(0, 8).map((soldier) => <button type="button" key={soldier.id} onClick={() => { toggleSoldier(soldier.fullName); setSearch(""); }}><span>{soldier.fullName}</span><small>@{soldier.username} · {soldier.rankOrPosition || "Chiến sĩ DQTT"}</small></button>)}{!candidates.length && <small>Không còn chiến sĩ phù hợp.</small>}</div>}</div>
+        <label className="full-field"><span>Ghi chú nhiệm vụ</span><textarea rows={3} value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} placeholder="Yêu cầu, lưu ý bàn giao ca..."/></label>
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </div>
+      <div className="modal-actions"><button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>Hủy</button><button type="submit" className="btn btn-primary" disabled={busy}><Icon name="check" size={16}/>{busy ? "Đang lưu..." : "Lưu thay đổi"}</button></div>
+    </form>
+  </div>;
+}
+
+export function ScheduleEditor({ soldiers, defaultDate, schedule, busy = false, onClose, onSave }: { soldiers: Soldier[]; defaultDate?: string; schedule?: GuardSchedule; busy?: boolean; onClose: () => void; onSave: (values: GuardForm, publish: boolean) => void }) {
   const soldierNames = soldiers.filter((item) => item.active).map((item) => item.fullName);
   const SOLDIERS = soldierNames;
   const [form, setForm] = useState<GuardForm>(schedule ? { date: schedule.date, startTime: schedule.startTime, endTime: schedule.endTime, location: schedule.location, assignedSoldiers: [...schedule.assignedSoldiers], status: schedule.status, note: schedule.note } : { ...EMPTY_FORM, date: defaultDate ?? vietnamToday(), assignedSoldiers: soldierNames.slice(0, 2) });

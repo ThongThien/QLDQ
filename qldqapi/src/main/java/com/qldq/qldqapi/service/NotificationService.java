@@ -13,11 +13,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.HexFormat;
@@ -29,10 +32,13 @@ public class NotificationService {
 
     private final NotificationRepository repository;
     private final UserAccessService accessService;
+    private final WebPushDeliveryService webPushDeliveryService;
 
-    public NotificationService(NotificationRepository repository, UserAccessService accessService) {
+    public NotificationService(NotificationRepository repository, UserAccessService accessService,
+                               WebPushDeliveryService webPushDeliveryService) {
         this.repository = repository;
         this.accessService = accessService;
+        this.webPushDeliveryService = webPushDeliveryService;
     }
 
     @Transactional(readOnly = true)
@@ -71,6 +77,23 @@ public class NotificationService {
                     "Ca gác tại " + shift.getLocation() + " bắt đầu lúc " + when + ".",
                     NotificationType.GUARD_ASSIGNED, NotificationReferenceType.GUARD_SHIFT, shift.getId(),
                     "guard-assigned:" + shift.getId() + ":" + recipient.getId() + ":" + assignmentId);
+        }
+    }
+
+    public void guardWeekAssigned(
+            LocalDate weekStart,
+            LocalDate weekEnd,
+            Long referenceShiftId,
+            Collection<UserAccount> recipients
+    ) {
+        String range = weekStart.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + " - "
+                + weekEnd.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        for (UserAccount recipient : recipients) {
+            create(recipient, "Đã phân công lịch gác tuần",
+                    "Đồng chí đã được tự động phân công lịch gác cổng tuần " + range
+                            + ". Vui lòng mở lịch chung để kiểm tra các ca trực.",
+                    NotificationType.GUARD_ASSIGNED, NotificationReferenceType.GUARD_SHIFT, referenceShiftId,
+                    "guard-week-assigned:" + weekStart + ":" + recipient.getId());
         }
     }
 
@@ -155,6 +178,26 @@ public class NotificationService {
                 "reminder:" + referenceType + ":" + referenceId + ":" + recipient.getId() + ":" + hoursBefore + "h");
     }
 
+    public void leaveRequestSubmitted(LeaveRequest request, Collection<UserAccount> commanders) {
+        String soldierName = request.getSoldier().getFullName();
+        String when = DATE_TIME_FORMAT.format(request.getDepartureAt().toInstant().atZone(BusinessTime.ZONE_ID));
+        for (UserAccount commander : commanders) {
+            create(commander, "Có đơn xin về tranh thủ mới",
+                    soldierName + " xin về tranh thủ từ " + when + ".",
+                    NotificationType.LEAVE_REQUEST_SUBMITTED, NotificationReferenceType.LEAVE_REQUEST,
+                    request.getId(), "leave-submitted:" + request.getId() + ":" + commander.getId());
+        }
+    }
+
+    public void leaveRequestDecided(LeaveRequest request) {
+        boolean approved = request.getStatus() == com.qldq.qldqapi.entity.enums.LeaveRequestStatus.APPROVED;
+        String content = approved ? "Đơn xin về tranh thủ của đồng chí đã được duyệt."
+                : "Đơn xin về tranh thủ không được duyệt: " + request.getDecisionReason();
+        create(request.getSoldier(), approved ? "Đơn xin tranh thủ đã được duyệt" : "Đơn xin tranh thủ không được duyệt",
+                content, NotificationType.LEAVE_REQUEST_DECIDED, NotificationReferenceType.LEAVE_REQUEST,
+                request.getId(), "leave-decided:" + request.getId() + ":" + request.getStatus());
+    }
+
     private void create(UserAccount recipient, String title, String content, NotificationType type,
                         NotificationReferenceType referenceType, Long referenceId, String eventKey) {
         if (repository.existsByEventKey(eventKey)) return;
@@ -167,6 +210,27 @@ public class NotificationService {
         notification.setReferenceId(referenceId);
         notification.setEventKey(eventKey);
         repository.save(notification);
+        Runnable dispatch = () -> webPushDeliveryService.sendToUser(recipient.getId(), title, content,
+                referenceUrl(referenceType, referenceId), eventKey);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    dispatch.run();
+                }
+            });
+        } else {
+            dispatch.run();
+        }
+    }
+
+    private static String referenceUrl(NotificationReferenceType referenceType, Long referenceId) {
+        return switch (referenceType) {
+            case GUARD_SHIFT -> "/?view=schedules&guardShift=" + referenceId;
+            case WORK_ITEM, AREA_MONITORING_ITEM -> "/?workItem=" + referenceId;
+            case WORK_SCHEDULE -> "/work-schedule";
+            case LEAVE_REQUEST -> "/leave-requests?request=" + referenceId;
+        };
     }
 
     private NotificationResponse toResponse(Notification notification) {

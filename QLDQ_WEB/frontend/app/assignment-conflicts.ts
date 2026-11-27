@@ -1,6 +1,6 @@
 import { api, type WorkItem } from "./api-client";
 
-export async function confirmWorkAssignmentConflicts(items: WorkItem[]) {
+export async function confirmWorkAssignmentConflicts(items: WorkItem[], confirm: (message: string) => Promise<boolean>) {
   const assignedItems = items.filter((item) => item.assignedSoldiers.length > 0);
   const responses = await Promise.all(assignedItems.map((item) => {
     const allDay = item.allDay || item.period === "ALL_DAY";
@@ -17,7 +17,7 @@ export async function confirmWorkAssignmentConflicts(items: WorkItem[]) {
   messages.push(...localConflicts(assignedItems));
   const unique = [...new Set(messages)];
   if (!unique.length) return true;
-  return window.confirm(`Phát hiện ${unique.length} xung đột phân công:\n\n${unique.map((message) => `• ${message}`).join("\n")}\n\nBạn vẫn muốn lưu lịch này?`);
+  return confirm(`Phát hiện ${unique.length} xung đột phân công:\n\n${unique.map((message) => `• ${message}`).join("\n")}\n\nBạn vẫn muốn lưu lịch này?`);
 }
 
 function localConflicts(items: WorkItem[]) {

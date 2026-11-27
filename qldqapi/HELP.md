@@ -98,3 +98,19 @@ Khởi động lại Backend và chạy Frontend bằng `npm run dev`. Đăng nh
 ## 7. Xuất lịch công tác tuần
 
 Mở **Lịch công tác tuần**, chọn **Xuất PDF** tại tuần cần in. Trong hộp thoại của trình duyệt, chọn **Save as PDF / Lưu dưới dạng PDF**. Bản in dùng trực tiếp dữ liệu lịch đã tải từ Backend và được định dạng A4 ngang.
+
+## 8. Thông báo Web Push trên điện thoại
+
+Backend đọc cặp khóa VAPID từ `.env`. Môi trường local hiện đã có một cặp khóa riêng. Khi triển khai môi trường khác, tạo một cặp mới bằng:
+
+```powershell
+node scripts/generate-vapid-keys.mjs
+```
+
+Chép ba dòng kết quả vào `.env`, thay `VAPID_SUBJECT` bằng email quản trị hợp lệ và giữ nguyên cặp khóa qua các lần khởi động. Không đưa `VAPID_PRIVATE_KEY` vào Git.
+
+Web Push chỉ hoạt động trên HTTPS (localhost được trình duyệt xem là môi trường an toàn). Sau khi đăng nhập, mở chuông thông báo và chọn **Bật** tại mục **Thông báo điện thoại**. iPhone cần iOS 16.4 trở lên và phải mở ứng dụng từ Web App đã cài vào màn hình chính.
+
+Khi thử bằng điện thoại, `localhost` là chính điện thoại chứ không phải máy tính đang chạy dự án. Cần dùng một địa chỉ HTTPS mà điện thoại truy cập được cho cả Frontend và Backend; địa chỉ IP nội bộ dạng `http://192.168.x.x` không đáp ứng yêu cầu secure context của Web Push. Đồng thời đặt `FRONTEND_URL` đúng origin của Frontend và bật `SESSION_COOKIE_SECURE=true`. Nếu Frontend và Backend khác site, đặt thêm `SESSION_COOKIE_SAME_SITE=none`.
+
+Khi Notification nội bộ được tạo thành công, Backend gửi push đến đúng các thiết bị của người nhận. Endpoint hết hạn do trình duyệt trả về HTTP 404/410 sẽ tự bị vô hiệu hóa. Việc nhà cung cấp push tạm thời lỗi không làm rollback thao tác tạo lịch hoặc phân công.

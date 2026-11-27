@@ -1,7 +1,6 @@
 package com.qldq.qldqapi.service;
 
 import com.qldq.qldqapi.config.BusinessClock;
-import com.qldq.qldqapi.config.BusinessTime;
 import com.qldq.qldqapi.dto.DashboardResponse;
 import com.qldq.qldqapi.entity.UserAccount;
 import com.qldq.qldqapi.entity.WorkItem;
@@ -59,13 +58,14 @@ public class DashboardService {
     public DashboardResponse get(Long actorId) {
         UserAccount actor = accessService.requireActiveUser(actorId);
         ZonedDateTime localNow = businessClock.now();
-        LocalDate today = localNow.toLocalDate();
+        // Ngày nghiệp vụ của đơn vị đổi lúc 07:00, không đổi lúc 00:00.
+        LocalDate today = GuardDutyTime.dutyDate(localNow);
         LocalDate weekStart = today.with(DayOfWeek.MONDAY);
         LocalDate weekEnd = weekStart.plusDays(6);
-        OffsetDateTime dayStart = today.atStartOfDay(BusinessTime.ZONE_ID).toOffsetDateTime();
-        OffsetDateTime dayEnd = today.plusDays(1).atStartOfDay(BusinessTime.ZONE_ID).toOffsetDateTime();
-        OffsetDateTime weekStartAt = weekStart.atStartOfDay(BusinessTime.ZONE_ID).toOffsetDateTime();
-        OffsetDateTime weekEndExclusive = weekEnd.plusDays(1).atStartOfDay(BusinessTime.ZONE_ID).toOffsetDateTime();
+        OffsetDateTime dayStart = GuardDutyTime.weekStart(today);
+        OffsetDateTime dayEnd = GuardDutyTime.weekStart(today.plusDays(1));
+        OffsetDateTime weekStartAt = GuardDutyTime.weekStart(weekStart);
+        OffsetDateTime weekEndExclusive = GuardDutyTime.weekEndExclusive(weekStart);
         OffsetDateTime now = localNow.toOffsetDateTime();
         Long soldierId = actor.getRole() == UserRole.SOLDIER ? actor.getId() : null;
 

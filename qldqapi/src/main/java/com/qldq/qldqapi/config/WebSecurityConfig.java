@@ -27,6 +27,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -50,7 +51,12 @@ public class WebSecurityConfig {
                         .requestMatchers("/api/auth/**").authenticated()
                         .requestMatchers("/api/dev/**", "/api/soldiers/**", "/api/activity-logs/**",
                                 "/api/assignment-validation/**").hasRole("COMMANDER")
+                        .requestMatchers(HttpMethod.POST, "/api/push/test").hasRole("COMMANDER")
+                        .requestMatchers("/api/push/**").authenticated()
                         .requestMatchers("/api/dashboard/**").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/leave-requests").hasRole("SOLDIER")
+                        .requestMatchers(HttpMethod.PATCH, "/api/leave-requests/*/decision").hasRole("COMMANDER")
+                        .requestMatchers(HttpMethod.GET, "/api/leave-requests/**").authenticated()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/guard-shifts/*/acknowledgement",
                                 "/api/guard-shifts/*/result").hasRole("SOLDIER")
@@ -117,10 +123,13 @@ public class WebSecurityConfig {
 
     @Bean
     CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.frontend-url:http://localhost:3000}") String frontendUrl
+            @Value("${app.frontend-url:http://localhost:3000}") String frontendUrls
     ) {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of(frontendUrl));
+        configuration.setAllowedOrigins(Arrays.stream(frontendUrls.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isBlank())
+                .toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Content-Type", "X-CSRF-TOKEN"));
         configuration.setExposedHeaders(List.of("Location"));

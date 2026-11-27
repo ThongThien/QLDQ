@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.List;
 
 public final class SoldierDtos {
     private SoldierDtos() {
@@ -18,9 +19,31 @@ public final class SoldierDtos {
             @NotBlank @Size(min = 8, max = 72) String password,
             @NotBlank @Size(max = 150) String fullName,
             @Size(max = 100) String rankOrPosition,
-            Boolean active
+            Boolean active,
+            Long squadId,
+            List<Long> dutyTagIds
     ) {
     }
+
+    public record SoldierUpdateRequest(
+            @NotBlank @Size(max = 150) String fullName,
+            @Size(max = 100) String rankOrPosition,
+            @Size(min = 8, max = 72) String password,
+            Boolean active,
+            Long squadId,
+            List<Long> dutyTagIds
+    ) { }
+
+    public record SquadResponse(Long id, String code, String name, int displayOrder) { }
+
+    public record DutyTagResponse(Long id, String name, boolean guardEligible) { }
+
+    public record DutyTagCreateRequest(
+            @NotBlank @Size(max = 80) String name,
+            Boolean guardEligible
+    ) { }
+
+    public record RosterMetadataResponse(List<SquadResponse> squads, List<DutyTagResponse> dutyTags) { }
 
     public record SoldierResponse(
             Long id,
@@ -29,6 +52,9 @@ public final class SoldierDtos {
             UserRole role,
             String rankOrPosition,
             boolean active,
+            SquadResponse squad,
+            List<DutyTagResponse> dutyTags,
+            boolean guardEligible,
             long assignedShiftCount,
             long completedShiftCount,
             Instant createdAt,
