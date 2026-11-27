@@ -118,14 +118,14 @@ jobs:
       - name: Checkout deployment files
         uses: actions/checkout@v4
 
-      - name: Copy Compose and Caddy configuration
+      - name: Copy Compose configuration
         uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.VPS_HOST }}
           port: ${{ secrets.VPS_PORT }}
           username: ${{ secrets.VPS_USERNAME }}
           password: ${{ secrets.VPS_PASSWORD }}
-          source: "deploy/docker-compose.prod.yml,deploy/Caddyfile"
+          source: "deploy/docker-compose.prod.yml"
           target: /opt/qldq
           strip_components: 1
           overwrite: true
