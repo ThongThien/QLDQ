@@ -5,12 +5,12 @@ Không ghi giá trị mật khẩu, token hoặc database vào tài liệu này.
 ## 1. Docker Hub
 
 - [ ] Đăng nhập Docker Hub bằng tài khoản lưu trong `DOCKER_USERNAME`.
-- [ ] Tạo repository tên chính xác `qldq-api`.
+- [ ] Tạo repository tên chính xác `qldq`.
 - [ ] Chọn Public để VPS pull đơn giản, hoặc Private nếu muốn giới hạn truy cập.
 - [ ] Kiểm tra `DOCKER_TOKEN` còn hiệu lực và có quyền Read/Write.
 - [ ] Không dùng mật khẩu tài khoản Docker Hub thay cho access token.
 
-Kết quả cần có: `DOCKER_USERNAME/qldq-api`.
+Kết quả cần có: `DOCKER_USERNAME/qldq`.
 
 ## 2. GitHub Repository Secrets
 
