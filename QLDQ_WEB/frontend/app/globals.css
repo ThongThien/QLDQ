@@ -4966,6 +4966,7 @@ textarea,
     gap: 14px;
   }
 }
+
 @media (max-width: 760px) {
   .logout-button {
     width: 36px;
@@ -8025,4 +8026,639 @@ body {
   .home-dashboard .panel-head .text-button {
     justify-self: start;
   }
+}
+
+/* Mobile-first application overrides.
+   Keep this block last: the project contains legacy responsive rules and these
+   declarations are the single source of truth for compact screens. */
+@media (max-width: 900px) {
+  :root {
+    --mobile-topbar-height: calc(64px + env(safe-area-inset-top));
+    --mobile-page-gap: 12px;
+  }
+
+  html,
+  body {
+    width: 100%;
+    max-width: 100%;
+    min-width: 320px;
+    overflow: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-size: 14px;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+    font-size: 16px !important;
+  }
+
+  .topbar {
+    height: var(--mobile-topbar-height);
+    min-height: var(--mobile-topbar-height);
+    padding: env(safe-area-inset-top) 10px 0;
+    gap: 8px;
+    border-bottom-width: 2px;
+  }
+
+  .mobile-menu {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: 0;
+    border-radius: 3px;
+  }
+
+  .topbar > .unit-logo {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+  }
+
+  .topbar .brand-copy,
+  .topbar .business-clock,
+  .topbar .select-copy {
+    display: none;
+  }
+
+  .topbar-spacer {
+    min-width: 0;
+  }
+
+  .notification-center,
+  .notification,
+  .notification-bell-icon {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    margin: 0;
+  }
+
+  .user-select-wrap {
+    min-width: 0;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    padding: 2px;
+    border-left: 0;
+  }
+
+  .avatar {
+    width: 36px;
+    height: 36px;
+  }
+
+  .logout-button {
+    width: 45px;
+    min-width: 45px;
+    min-height: 38px;
+    padding: 0 6px;
+    font-size: 0;
+  }
+
+  .logout-button::after {
+    content: "Thoát";
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  .sidebar,
+  .sidebar.sidebar-collapsed,
+  .operations-sidebar {
+    z-index: 60;
+    top: var(--mobile-topbar-height);
+    bottom: 0;
+    width: min(84vw, 304px);
+    padding-inline: 0;
+    transform: translateX(-105%);
+    transition: transform .2s ease;
+    box-shadow: 12px 0 32px rgba(7, 25, 43, .22);
+  }
+
+  .sidebar.sidebar-open,
+  .operations-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .sidebar-collapse-button {
+    display: none;
+  }
+
+  .sidebar-collapsed .role-card > div:last-child,
+  .sidebar-collapsed .nav-label,
+  .sidebar-collapsed .sidebar-nav-link > span,
+  .sidebar-collapsed .sidebar-nav-link > svg:last-child {
+    display: flex;
+  }
+
+  .sidebar-collapsed .nav-label {
+    display: block;
+  }
+
+  .sidebar-collapsed .sidebar-nav-link,
+  .sidebar nav .sidebar-nav-link {
+    min-height: 46px;
+    justify-content: flex-start;
+    padding-inline: 13px;
+  }
+
+  .nav-backdrop {
+    position: fixed;
+    z-index: 55;
+    inset: var(--mobile-topbar-height) 0 0;
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 0;
+    background: rgba(5, 19, 33, .52);
+  }
+
+  .main-content,
+  .operations-main,
+  .sidebar-collapsed ~ .main-content,
+  .sidebar-collapsed ~ .operations-content {
+    width: 100%;
+    max-width: 100%;
+    height: calc(100dvh - var(--mobile-topbar-height));
+    margin: var(--mobile-topbar-height) 0 0;
+    padding: 14px 12px calc(20px + env(safe-area-inset-bottom));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  .operations-content {
+    padding-top: 14px;
+  }
+
+  .page-heading,
+  .module-page-title,
+  .module-actions-bar,
+  .module-editor-toolbar,
+  .duty-roster-toolbar,
+  .leave-section-head {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .page-heading,
+  .module-page-title {
+    margin-bottom: 14px;
+  }
+
+  .page-heading h1,
+  .module-page-title h1 {
+    margin-block: 5px 4px;
+    font-size: clamp(22px, 7vw, 27px);
+    line-height: 1.16;
+  }
+
+  .page-heading p,
+  .module-page-title p {
+    max-width: 100%;
+    line-height: 1.5;
+  }
+
+  .page-heading > .btn,
+  .module-actions-bar > .btn,
+  .duty-roster-toolbar > div:last-child,
+  .duty-roster-toolbar > div:last-child .btn {
+    width: 100%;
+  }
+
+  .module-week-selector {
+    width: 100%;
+  }
+
+  .module-week-selector div {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .module-editor-toolbar > div,
+  .module-actions-bar > div:last-child {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .module-editor-toolbar > div .btn,
+  .module-actions-bar > div:last-child .btn {
+    flex: 1 1 150px;
+  }
+
+  .panel,
+  .module-list-panel,
+  .general-info-panel,
+  .day-section,
+  .area-info-banner,
+  .area-day-card,
+  .area-note,
+  .settings-card,
+  .leave-card,
+  .duty-roster-grid article {
+    max-width: 100%;
+    border-radius: 5px;
+    box-shadow: none;
+  }
+
+  .stats-grid,
+  .dashboard-stats,
+  .duty-roster-grid,
+  .settings-grid,
+  .squad-columns,
+  .home-primary-grid,
+  .home-secondary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .duty-roster-grid {
+    gap: 12px;
+  }
+
+  .duty-roster-grid article {
+    padding: 16px;
+  }
+
+  .duty-roster-grid h2 {
+    margin-bottom: 12px;
+    font-size: 23px;
+  }
+
+  .settings-card > header,
+  .leave-section-head {
+    padding: 15px 16px;
+  }
+
+  .settings-profile {
+    padding: 16px;
+  }
+
+  .settings-details,
+  .leave-form,
+  .leave-filters,
+  .leave-detail dl,
+  .form-grid.two,
+  .form-grid.three,
+  .work-item-fields-complete,
+  .area-shift-fields-complete,
+  .duty-tag-management,
+  .new-duty-tag,
+  .daily-duty-officers > div {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-details > div,
+  .settings-details > div:nth-child(n),
+  .leave-detail dl > div:nth-child(n) {
+    border-right: 0;
+  }
+
+  .leave-form,
+  .leave-filters {
+    gap: 13px;
+    padding: 16px;
+  }
+
+  .leave-reason,
+  .leave-form-actions,
+  .area-shift-fields-complete .wide,
+  .leave-detail dl > div.wide {
+    grid-column: auto;
+  }
+
+  .leave-form-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .leave-form-actions .btn {
+    width: 100%;
+  }
+
+  .leave-table-wrap,
+  .module-list-scroll,
+  .schedule-table-wrap,
+  .weekly-roster-scroll,
+  .roster-board-scroll,
+  .table-scroll {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .leave-table,
+  .module-list-table {
+    min-width: 720px;
+  }
+
+  .weekly-board,
+  .weekly-roster-table,
+  .schedule-board,
+  .roster-table {
+    max-width: none;
+  }
+
+  .daily-duty-officers {
+    padding: 12px;
+  }
+
+  .daily-duty-officers header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .squad-column,
+  .squad-member,
+  .duty-tag-management > *,
+  .new-duty-tag > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .notification-panel {
+    position: fixed;
+    top: calc(var(--mobile-topbar-height) - 1px);
+    right: 8px;
+    left: 8px;
+    width: auto;
+    max-width: none;
+    max-height: min(72dvh, 560px);
+  }
+
+  .modal-layer {
+    align-items: flex-end;
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+
+  .modal,
+  .module-confirm,
+  .leave-detail,
+  .data-loading-modal {
+    width: 100%;
+    max-width: none;
+    max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top)));
+    margin: 0;
+    border-radius: 8px 8px 0 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .modal-head,
+  .drawer-head {
+    min-height: 86px;
+    padding: 17px 16px;
+  }
+
+  .modal-head h2,
+  .drawer-head h2 {
+    max-width: calc(100vw - 82px);
+    overflow-wrap: anywhere;
+    font-size: 20px;
+  }
+
+  .form-body,
+  .leave-detail {
+    padding: 17px 16px;
+  }
+
+  .form-grid {
+    margin-bottom: 18px;
+  }
+
+  .form-grid input,
+  .form-grid select,
+  .full-field textarea {
+    min-height: 44px;
+  }
+
+  .modal-actions,
+  .drawer-actions {
+    min-height: 0;
+    align-items: stretch;
+    flex-direction: column-reverse;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .modal-actions > div,
+  .drawer-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .modal-actions .btn,
+  .drawer-actions .btn,
+  .module-confirm > div:last-child .btn,
+  .leave-decision > div .btn {
+    min-height: 44px;
+    flex: 1 1 130px;
+  }
+
+  .drawer {
+    top: max(36px, env(safe-area-inset-top));
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    border-radius: 8px 8px 0 0;
+    animation: mobile-sheet-in .2s ease-out;
+  }
+
+  .drawer-body {
+    padding: 17px 16px;
+  }
+
+  .module-preview {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .module-preview-toolbar {
+    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .module-preview-toolbar > div:first-child {
+    width: 100%;
+  }
+
+  .module-preview-toolbar > div:last-child {
+    flex: 1;
+    display: flex;
+    gap: 6px;
+  }
+
+  .module-preview-toolbar > div:last-child .btn {
+    flex: 1;
+    padding-inline: 8px;
+  }
+
+  .module-preview-scroll {
+    padding: 10px;
+  }
+
+  .data-loading-modal {
+    padding: 22px 18px calc(22px + env(safe-area-inset-bottom));
+  }
+
+  .toast,
+  .module-toast,
+  .write-progress-bar {
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    left: 10px;
+    width: auto;
+    max-width: none;
+  }
+
+  .portal-frame {
+    grid-template-rows: 62px minmax(0, 1fr) 30px;
+  }
+
+  .portal-content {
+    gap: 22px;
+    padding: 24px 16px;
+  }
+
+  .portal-intro h1 {
+    margin-block: 15px;
+    font-size: clamp(31px, 10vw, 47px);
+  }
+
+  .portal-access {
+    padding: 22px 18px;
+  }
+}
+
+@media (max-width: 520px) {
+  .topbar {
+    padding-inline: 7px;
+    gap: 5px;
+  }
+
+  .topbar > .unit-logo {
+    display: none;
+  }
+
+  .stats-grid,
+  .dashboard-stats,
+  .home-dashboard .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat-card {
+    padding: 13px;
+  }
+
+  .stat-card strong {
+    font-size: 21px;
+  }
+
+  .panel,
+  .home-dashboard .panel {
+    padding: 14px;
+  }
+
+  .home-dashboard .dashboard-task-list > button {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .home-dashboard .guard-overview-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .leave-table,
+  .module-list-table {
+    min-width: 660px;
+  }
+
+  .leave-detail dl {
+    display: block;
+  }
+
+  .leave-detail dl > div {
+    border-bottom: 1px solid #e1e7ed;
+  }
+
+  .module-confirm {
+    padding-inline: 16px;
+  }
+
+  .module-confirm > div:last-child,
+  .leave-decision > div {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .module-confirm > div:last-child .btn,
+  .leave-decision > div .btn {
+    width: 100%;
+    flex-basis: auto;
+  }
+
+  .detail-date > div {
+    width: 64px;
+    flex: 0 0 64px;
+  }
+
+  .portal-capabilities {
+    display: none;
+  }
+}
+
+@media (max-width: 370px) {
+  .topbar .user-select-wrap {
+    display: none;
+  }
+
+  .main-content,
+  .operations-main,
+  .sidebar-collapsed ~ .main-content,
+  .sidebar-collapsed ~ .operations-content {
+    padding-inline: 9px;
+  }
+
+  .stats-grid,
+  .dashboard-stats,
+  .home-dashboard .stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .btn:hover,
+  button:hover,
+  .panel:hover,
+  .stat-card:hover,
+  .squad-member:hover {
+    transform: none !important;
+  }
+}
+
+@keyframes mobile-sheet-in {
+  from { transform: translateY(24px); opacity: .7; }
+  to { transform: translateY(0); opacity: 1; }
 }

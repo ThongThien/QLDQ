@@ -1,4 +1,4 @@
-const CACHE_VERSION = "qldq-shell-v2";
+const CACHE_VERSION = "qldq-shell-v3";
 const STATIC_ASSETS = ["/static/logo.jpg"];
 
 self.addEventListener("install", (event) => {
