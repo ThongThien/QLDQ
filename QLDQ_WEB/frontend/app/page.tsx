@@ -4,7 +4,7 @@ import { FormEvent, ReactNode, useEffect, useEffectEvent, useRef, useState } fro
 import { LOCATIONS, STATUS_LABEL, WEEKLY_SHIFT_TIMES, formatDate, shortDate } from "./ui-data";
 import type { WeeklyRosterDay } from "./ui-data";
 import type { CurrentUser, GuardRecord, GuardSchedule, ScheduleStatus, View } from "./types";
-import { api, ApiError, type ActivityAction, type ActivityLog, type AuthUser, type Dashboard, type GuardShift, type GuardTeamInput, type GuardWeekSignOff, type NotificationItem, type RosterMetadata, type Soldier, type SoldierCreateInput, type WorkItem, type WorkSchedule, vietnamToday } from "./api-client";
+import { api, ApiError, type AuthUser, type Dashboard, type GuardShift, type GuardTeamInput, type GuardWeekSignOff, type NotificationItem, type RosterMetadata, type Soldier, type SoldierCreateInput, type WorkItem, type WorkSchedule, vietnamToday } from "./api-client";
 import { NotificationBell } from "./notification-bell";
 import { BusinessClock } from "./business-clock";
 import { useVisibilityPolling } from "./use-visibility-polling";
@@ -89,7 +89,6 @@ export default function Home() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [soldiers, setSoldiers] = useState<Soldier[]>([]);
   const [rosterMetadata, setRosterMetadata] = useState<RosterMetadata>({ squads: [], dutyTags: [] });
-  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
   const [workItems, setWorkItems] = useState<WorkItem[]>([]);
   const [areaItems, setAreaItems] = useState<WorkItem[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -126,7 +125,7 @@ export default function Home() {
   const weeklyRoster = buildWeeklyRoster(schedules, weekStart, workItems);
 
   function clearSessionData() {
-    setSchedules([]); setDashboard(null); setSoldiers([]); setRosterMetadata({ squads: [], dutyTags: [] }); setActivityLogs([]);
+    setSchedules([]); setDashboard(null); setSoldiers([]); setRosterMetadata({ squads: [], dutyTags: [] });
     setWorkItems([]); setAreaItems([]); setNotifications([]); setGuardWeekSignOff(null);
     setWeekStart(""); setSelectedId(null); setWorkItemDetail(null); setEditingId(null);
     setEditorOpen(false); setGuardWeekOpen(false); setGuardWeekSignOpen(false); setGuardPrintOpen(false);
@@ -161,7 +160,7 @@ export default function Home() {
       const linkedWorkItemId = typeof window === "undefined" ? 0 : Number(new URLSearchParams(window.location.search).get("workItem"));
       if (user.role === "COMMANDER") {
         let completed = 0;
-        const total = 9;
+        const total = 8;
         const track = async <T,>(request: Promise<T>) => {
           try { return await request; }
           finally {
@@ -169,16 +168,16 @@ export default function Home() {
             updateProgress(22 + Math.round((completed / total) * 63), "Đang tải dữ liệu dành cho Chỉ huy...");
           }
         };
-        const [guards, roster, metadata, activities, work, area, notificationPage, signOff] = await Promise.all([
+        const [guards, roster, metadata, work, area, notificationPage, signOff] = await Promise.all([
           track(api.guards.list(range.from, range.to)), track(api.soldiers()), track(api.rosterMetadata()),
-          track(api.activityLogs({ size: 8 })), track(api.schedules("work-schedules").list()), track(api.schedules("area-monitoring").list()), track(api.notifications.list(0, 6)), track(api.guards.signOff(range.from)), track(api.leaveRequests.list()),
+          track(api.schedules("work-schedules").list()), track(api.schedules("area-monitoring").list()), track(api.notifications.list(0, 6)), track(api.guards.signOff(range.from)), track(api.leaveRequests.list()),
         ]);
         if (!isCurrentRequest()) return;
         const linked = linkedShiftId && !guards.content.some((item) => item.id === linkedShiftId) ? await api.guards.get(linkedShiftId) : null;
         if (!isCurrentRequest()) return;
         setWeekStart(range.from);
         setSchedules([...guards.content, ...(linked ? [linked] : [])].map((item) => mapGuardShift(item)));
-        setDashboard(summary); setSoldiers(roster.content); setRosterMetadata(metadata); setActivityLogs(activities.content); setGuardWeekSignOff(signOff);
+        setDashboard(summary); setSoldiers(roster.content); setRosterMetadata(metadata); setGuardWeekSignOff(signOff);
         setWorkItems(dashboardItems(work.content, user)); setAreaItems(dashboardItems(area.content, user)); setNotifications(notificationPage.content);
       } else {
         let completed = 0;
@@ -199,7 +198,7 @@ export default function Home() {
         if (!isCurrentRequest()) return;
         setWeekStart(range.from);
         setSchedules([...guards.content, ...(linked ? [linked] : [])].map((item) => mapGuardShift(item, user.username)));
-        setDashboard(summary); setSoldiers([]); setActivityLogs([]); setGuardWeekSignOff(null);
+        setDashboard(summary); setSoldiers([]); setGuardWeekSignOff(null);
         setWorkItems(dashboardItems(work.content, user)); setAreaItems(dashboardItems(area.content, user)); setNotifications(notificationPage.content);
       }
       updateProgress(92, "Đang hoàn thiện giao diện...");
@@ -359,7 +358,7 @@ export default function Home() {
     <main className="main-content">
       {dataLoading && dashboard && <InlineLoadingIndicator message="Đang cập nhật dữ liệu mới..."/>}
       {dataError && <div className="panel data-state error">{dataError} <button className="text-button" onClick={() => authUser && void loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined)}>Thử lại</button></div>}
-      {!dataError && view === "overview" && (isCommander ? <CommanderDashboard schedules={schedules} dashboard={dashboard} workItems={workItems} areaItems={areaItems} notifications={notifications} activities={activityLogs} onOpen={setSelectedId} onOpenWork={setWorkItemDetail} onNavigate={() => setView("schedules")}/> : <SoldierDashboard soldier={currentUser} dashboard={dashboard} schedules={schedules} workItems={workItems} areaItems={areaItems} notifications={notifications} onOpen={setSelectedId} onOpenWork={setWorkItemDetail} onNavigate={() => setView("schedules")}/>)}
+      {!dataError && view === "overview" && (isCommander ? <CommanderDashboard schedules={schedules} dashboard={dashboard} workItems={workItems} areaItems={areaItems} notifications={notifications} onOpen={setSelectedId} onOpenWork={setWorkItemDetail} onNavigate={() => setView("schedules")}/> : <SoldierDashboard soldier={currentUser} dashboard={dashboard} schedules={schedules} workItems={workItems} areaItems={areaItems} notifications={notifications} onOpen={setSelectedId} onOpenWork={setWorkItemDetail} onNavigate={() => setView("schedules")}/>)}
       {view === "schedules" && (isCommander ? <><GuardWeekSignPanel signOff={guardWeekSignOff} hasSchedule={schedules.length > 0} onSign={() => { setActionError(""); setGuardWeekSignOpen(true); }}/><CommanderSchedules schedules={schedules} onOpen={setSelectedId} onEdit={openEdit} onCreate={openCreate}/><WeeklyRosterBoard roster={weeklyRoster} onPreview={() => setGuardPrintOpen(true)} onOpen={(dayIndex, shiftIndex) => setSelectedWeeklySlot({ dayIndex, shiftIndex })} onPrevious={() => changeWeek(-7)} onNext={() => changeWeek(7)}/></> : <><MySchedules soldier={currentUser} schedules={schedules} onOpen={setSelectedId}/><div className="soldier-roster-heading"><span>THỜI KHÓA BIỂU TOÀN ĐƠN VỊ</span><h2>Toàn bộ ca trực trong tuần</h2><p>Chiến sĩ có thể xem phân công của tất cả các ca và mở từng ô để xem ghi chú bàn giao.</p></div><WeeklyRosterBoard roster={weeklyRoster} onPreview={() => setGuardPrintOpen(true)} onOpen={(dayIndex, shiftIndex) => setSelectedWeeklySlot({ dayIndex, shiftIndex })} onPrevious={() => changeWeek(-7)} onNext={() => changeWeek(7)}/></>)}
       {view === "soldiers" && isCommander && <SoldierDirectory soldiers={soldiers} metadata={rosterMetadata} onChanged={() => authUser ? loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined, true) : Promise.resolve()}/>}
     </main>
@@ -573,50 +572,20 @@ function GuardOverview({ schedules, dashboard, today, onOpen, onNavigate }: { sc
   return <section className="panel guard-overview"><div className="panel-head"><div><span className="section-kicker">THÔNG TIN TRỰC GÁC</span><h2>Lịch gác tóm tắt</h2></div><button className="text-button" onClick={onNavigate}>Xem lịch gác <Icon name="arrow" size={15}/></button></div><div className="guard-overview-metrics"><span><strong>{dashboard?.shiftsToday ?? 0}</strong>Ca hôm nay</span><span><strong>{dashboard?.ongoingShifts ?? 0}</strong>Đang diễn ra</span><span><strong>{dashboard?.unacknowledgedAssignments ?? 0}</strong>Thiếu xác nhận</span></div><div className="guard-overview-list">{focus.map((item) => <button key={item.id} onClick={() => onOpen(item.id)}><span>{shortDate(item.date)} · {item.startTime}–{item.endTime}</span><strong>{item.assignedSoldiers.join(", ")}</strong><StatusBadge status={item.status}/></button>)}</div>{!focus.length && <EmptyState>Không có ca gác đang diễn ra hoặc sắp tới.</EmptyState>}</section>;
 }
 
-function CommanderDashboard({ schedules, dashboard, workItems, areaItems, notifications, activities, onOpen, onOpenWork, onNavigate }: { schedules: GuardSchedule[]; dashboard: Dashboard | null; workItems: WorkItem[]; areaItems: WorkItem[]; notifications: NotificationItem[]; activities: ActivityLog[]; onOpen: (id: number) => void; onOpenWork: (item: WorkItem) => void; onNavigate: () => void }) {
+function CommanderDashboard({ schedules, dashboard, workItems, areaItems, notifications, onOpen, onOpenWork, onNavigate }: { schedules: GuardSchedule[]; dashboard: Dashboard | null; workItems: WorkItem[]; areaItems: WorkItem[]; notifications: NotificationItem[]; onOpen: (id: number) => void; onOpenWork: (item: WorkItem) => void; onNavigate: () => void }) {
   const dashboardDate = dashboard?.date;
-  return <>
+  return <div className="home-dashboard">
     <PageHeading eyebrow="TRUNG TÂM ĐIỀU HÀNH" title="Tổng quan hoạt động đơn vị" description={dashboardDate ? `${formatDate(dashboardDate)} · Theo dõi quân số, công tác tuần và nhiệm vụ địa bàn.` : "Theo dõi quân số, công tác tuần và nhiệm vụ địa bàn."} action={<a className="btn btn-primary" href="/work-schedule"><Icon name="file" size={17}/> Xem lịch công tác</a>}/>
-    <section className="dashboard-section-heading"><div><span>01</span><div><strong>Quân số đơn vị</strong><small>Dữ liệu tài khoản chiến sĩ hiện có trong hệ thống</small></div></div></section>
     <section className="stats-grid personnel-stats"><StatCard icon="users" label="Tổng quân số" value={dashboard?.totalSoldiers ?? 0} note="Tổng số chiến sĩ trong đơn vị" tone="navy"/><StatCard icon="check" label="Đang hoạt động" value={dashboard?.totalActiveSoldiers ?? 0} note="Tài khoản chiến sĩ đang hoạt động" tone="green"/></section>
-    <TaskOverview title="Lịch công tác tuần" kicker="02 · ƯU TIÊN NHIỆM VỤ HÔM NAY" items={workItems} today={dashboardDate} href="/work-schedule" onOpen={onOpenWork}/>
-    <TaskOverview title="Nắm tình hình địa bàn" kicker="03 · PHÂN CÔNG ĐỊA BÀN" items={areaItems} today={dashboardDate} href="/area-monitoring" onOpen={onOpenWork}/>
-    <div className="dashboard-information-grid"><NotificationOverview items={notifications}/><ActivityTimeline activities={activities}/></div>
-    <GuardOverview schedules={schedules} dashboard={dashboard} today={dashboardDate} onOpen={onOpen} onNavigate={onNavigate}/>
-  </>;
-}
-
-const ACTIVITY_LABELS: Record<ActivityAction, string> = {
-  GUARD_CREATED: "Tạo ca trực",
-  GUARD_SCHEDULE_CHANGED: "Đổi thông tin ca trực",
-  GUARD_ASSIGNMENTS_CHANGED: "Đổi phân công ca trực",
-  GUARD_CANCELLED: "Hủy ca trực",
-  GUARD_WEEK_SIGNED: "Ký chốt lịch gác tuần",
-  WORK_SCHEDULE_CREATED: "Tạo lịch công tác",
-  WORK_SCHEDULE_UPDATED: "Chỉnh sửa lịch công tác",
-  WORK_SCHEDULE_PUBLISHED: "Công bố lịch công tác",
-  WORK_ITEM_CREATED: "Thêm nhiệm vụ",
-  WORK_ITEM_UPDATED: "Chỉnh sửa nhiệm vụ",
-  WORK_ITEM_REMOVED: "Xóa nhiệm vụ",
-  LEAVE_REQUEST_SUBMITTED: "Gửi đơn xin tranh thủ",
-  LEAVE_REQUEST_APPROVED: "Duyệt đơn xin tranh thủ",
-  LEAVE_REQUEST_REJECTED: "Không duyệt đơn xin tranh thủ",
-  GUARD_ACKNOWLEDGED: "Xác nhận nhận lịch",
-  GUARD_RESULT_SUBMITTED: "Gửi kết quả nhiệm vụ",
-  GUARD_INCIDENT_REPORTED: "Ghi nhận sự cố",
-};
-
-function ActivityTimeline({ activities }: { activities: ActivityLog[] }) {
-  const targetLabel = (activity: ActivityLog) => activity.targetType === "GUARD_SHIFT" ? "Ca trực" : activity.targetType === "GUARD_WEEK" ? "Tuần gác" : activity.targetType === "WORK_SCHEDULE" ? "Lịch công tác" : "Nhiệm vụ";
-  const time = (value: string) => new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
-  return <section className="panel activity-panel">
-    <div className="panel-head"><div><span className="section-kicker">TRUY VẾT NGHIỆP VỤ</span><h2>Lịch sử hoạt động gần đây</h2></div><span className="activity-count">{activities.length} hoạt động mới nhất</span></div>
-    <div className="activity-list">{activities.map((activity) => <article className="activity-row" key={activity.id}>
-      <span className="activity-icon"><Icon name={activity.action === "GUARD_INCIDENT_REPORTED" ? "alert" : "file"} size={17}/></span>
-      <div className="activity-body"><div><strong>{activity.actor.fullName}</strong><span>{ACTIVITY_LABELS[activity.action]}</span></div><p>{activity.description}</p><div className="activity-meta"><span>{targetLabel(activity)} #{activity.targetId}</span><time dateTime={activity.createdAt}>{time(activity.createdAt)}</time></div></div>
-    </article>)}</div>
-    {!activities.length && <EmptyState>Chưa có hoạt động nghiệp vụ nào được ghi nhận.</EmptyState>}
-  </section>;
+    <div className="home-primary-grid">
+      <GuardOverview schedules={schedules} dashboard={dashboard} today={dashboardDate} onOpen={onOpen} onNavigate={onNavigate}/>
+      <TaskOverview title="Lịch công tác tuần" kicker="NHIỆM VỤ HÔM NAY" items={workItems} today={dashboardDate} href="/work-schedule" onOpen={onOpenWork}/>
+    </div>
+    <div className="home-secondary-grid">
+      <TaskOverview title="Nắm tình hình địa bàn" kicker="PHÂN CÔNG ĐỊA BÀN" items={areaItems} today={dashboardDate} href="/area-monitoring" onOpen={onOpenWork}/>
+      <NotificationOverview items={notifications}/>
+    </div>
+  </div>;
 }
 
 function CommanderSchedules({ schedules, onOpen, onEdit, onCreate }: { schedules: GuardSchedule[]; onOpen: (id: number) => void; onEdit: (id: number) => void; onCreate: () => void }) {
@@ -625,14 +594,18 @@ function CommanderSchedules({ schedules, onOpen, onEdit, onCreate }: { schedules
 }
 
 function SoldierDashboard({ soldier, dashboard, schedules, workItems, areaItems, notifications, onOpen, onOpenWork, onNavigate }: { soldier: string; dashboard: Dashboard | null; schedules: GuardSchedule[]; workItems: WorkItem[]; areaItems: WorkItem[]; notifications: NotificationItem[]; onOpen: (id: number) => void; onOpenWork: (item: WorkItem) => void; onNavigate: () => void }) {
-  return <>
+  return <div className="home-dashboard">
     <PageHeading eyebrow="TRANG CÁ NHÂN" title={`Chào đồng chí ${soldier.split(" ").slice(-2).join(" ")}`} description={dashboard?.date ? `${formatDate(dashboard.date)} · Các nhiệm vụ được phân công cho đồng chí.` : "Các nhiệm vụ được phân công cho đồng chí."}/>
     <section className="stats-grid soldier-dashboard-stats"><StatCard icon="file" label="Nhiệm vụ công tác" value={dashboard?.weeklyWorkItems ?? 0} note="Được phân công trong tuần" tone="navy"/><StatCard icon="eye" label="Cần xác nhận" value={dashboard?.unacknowledgedAssignments ?? 0} note="Lịch trực chưa tiếp nhận" tone="orange"/><StatCard icon="bell" label="Thông báo mới" value={dashboard?.unreadNotifications ?? 0} note="Thông báo chưa đọc của đồng chí" tone="gold"/></section>
-    <TaskOverview title="Nhiệm vụ công tác của tôi" kicker="01 · CÔNG VIỆC HÔM NAY VÀ SẮP TỚI" items={workItems} today={dashboard?.date} onOpen={onOpenWork}/>
-    <TaskOverview title="Phân công nắm tình hình địa bàn" kicker="02 · NHIỆM VỤ ĐỊA BÀN CỦA TÔI" items={areaItems} today={dashboard?.date} onOpen={onOpenWork}/>
-    <NotificationOverview items={notifications}/>
-    <GuardOverview schedules={schedules} dashboard={dashboard} today={dashboard?.date} onOpen={onOpen} onNavigate={onNavigate}/>
-  </>;
+    <div className="home-primary-grid">
+      <GuardOverview schedules={schedules} dashboard={dashboard} today={dashboard?.date} onOpen={onOpen} onNavigate={onNavigate}/>
+      <TaskOverview title="Nhiệm vụ công tác của tôi" kicker="CÔNG VIỆC HÔM NAY VÀ SẮP TỚI" items={workItems} today={dashboard?.date} onOpen={onOpenWork}/>
+    </div>
+    <div className="home-secondary-grid">
+      <TaskOverview title="Phân công nắm tình hình địa bàn" kicker="NHIỆM VỤ ĐỊA BÀN CỦA TÔI" items={areaItems} today={dashboard?.date} onOpen={onOpenWork}/>
+      <NotificationOverview items={notifications}/>
+    </div>
+  </div>;
 }
 
 function MySchedules({ soldier, schedules, onOpen }: { soldier: string; schedules: GuardSchedule[]; onOpen: (id: number) => void }) {

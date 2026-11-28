@@ -1,8 +1,8 @@
-const CONFIGURED_API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
+const CONFIGURED_API_URL = process.env.NEXT_PUBLIC_API_URL?.trim();
 const API_URL = typeof window !== "undefined" && ["localhost", "127.0.0.1", "192.168."].some((host) =>
   host.endsWith(".") ? window.location.hostname.startsWith(host) : window.location.hostname === host)
-  ? `${window.location.protocol}//${window.location.hostname}:8080/api`
-  : CONFIGURED_API_URL;
+  ? CONFIGURED_API_URL || `${window.location.protocol}//${window.location.hostname}:8080/api`
+  : "/api/backend";
 const CACHE_PREFIX = "qldq-cache:v1:";
 const AUTH_SESSION_KEY = "qldq-auth-user:v1";
 const SESSION_CACHE_TTL = Number.POSITIVE_INFINITY;
@@ -230,6 +230,11 @@ export const api = {
       const known = force ? null : readSessionUser();
       if (known) { setCacheUser(known.username); return known; }
       const user = await request<AuthUser>("/auth/me");
+      const previous = readSessionUser();
+      if (previous && previous.username !== user.username) {
+        setCacheUser(previous.username);
+        clearCurrentUserCache();
+      }
       setCacheUser(user.username); writeSessionUser(user); return user;
     },
     logout: async () => {

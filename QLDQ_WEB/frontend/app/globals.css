@@ -7893,3 +7893,136 @@ body {
     overflow: visible;
   }
 }
+
+/* Compact, collision-free overview layout. */
+.home-dashboard {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  padding-bottom: 4px;
+}
+
+.home-dashboard > .page-heading,
+.home-dashboard > .stats-grid,
+.home-dashboard .panel {
+  margin: 0;
+  min-width: 0;
+}
+
+.home-primary-grid,
+.home-secondary-grid {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  align-items: start;
+}
+
+.home-primary-grid {
+  grid-template-columns: minmax(300px, 0.85fr) minmax(420px, 1.15fr);
+}
+
+.home-secondary-grid {
+  grid-template-columns: minmax(420px, 1.2fr) minmax(300px, 0.8fr);
+}
+
+.home-dashboard .panel {
+  overflow: hidden;
+}
+
+.home-dashboard .dashboard-task-list > button,
+.home-dashboard .guard-overview-list > button,
+.home-dashboard .dashboard-notifications a {
+  min-width: 0;
+}
+
+.home-dashboard .task-content,
+.home-dashboard .task-content strong,
+.home-dashboard .task-content small,
+.home-dashboard .guard-overview-list > button > strong,
+.home-dashboard .dashboard-notifications a > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .home-primary-grid,
+  .home-secondary-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .home-dashboard {
+    gap: 12px;
+  }
+
+  .home-dashboard > .page-heading {
+    display: grid;
+    gap: 12px;
+  }
+
+  .home-dashboard > .page-heading .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .home-dashboard .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .home-dashboard .stat-card {
+    min-height: 0;
+    padding: 14px;
+  }
+
+  .home-dashboard .stat-card small {
+    display: none;
+  }
+
+  .home-dashboard .panel {
+    padding: 16px;
+  }
+
+  .home-dashboard .panel-head {
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .home-dashboard .dashboard-task-list > button {
+    grid-template-columns: 74px minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .home-dashboard .dashboard-task-list .task-state {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .home-dashboard .dashboard-task-list > button > svg {
+    display: none;
+  }
+
+  .home-dashboard .guard-overview-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .home-dashboard .guard-overview-metrics span {
+    padding-inline: 8px;
+    text-align: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .home-dashboard .stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .home-dashboard .panel-head {
+    display: grid;
+  }
+
+  .home-dashboard .panel-head .text-button {
+    justify-self: start;
+  }
+}
