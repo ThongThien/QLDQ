@@ -1853,10 +1853,19 @@ td > small {
   .brand-copy strong {
     font-size: 12px;
   }
-  .brand-copy span,
   .notification,
   .select-copy span {
     display: none;
+  }
+
+  .brand-copy strong,
+  .brand-copy span {
+    color: #000 !important;
+  }
+
+  .brand-copy span {
+    display: block;
+    font-size: 10px;
   }
   .user-select-wrap {
     min-width: 116px;
