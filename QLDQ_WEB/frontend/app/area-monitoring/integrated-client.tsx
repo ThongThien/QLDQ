@@ -15,6 +15,7 @@ const blankShift = (date: string, period: WorkPeriod, id: number): WorkItem => (
 export default function IntegratedAreaClient() {
   const router = useRouter();
   const [schedules, setSchedules] = useState<WorkSchedule[]>([]);
+  const [personalSchedules, setPersonalSchedules] = useState<WorkSchedule[]>([]);
   const [draft, setDraft] = useState<WorkSchedule | null>(null);
   const [loading, setLoading] = useState(true);
   const [, setLoadProgress] = useState(5);
@@ -29,7 +30,6 @@ export default function IntegratedAreaClient() {
   const [businessClock, setBusinessClock] = useState({ value: "", simulationEnabled: false });
   const [user, setUser] = useState<AuthUser | null>(null);
   const [soldiers, setSoldiers] = useState<Soldier[]>([]);
-  const [viewScope, setViewScope] = useState<"unit" | "mine">("unit");
   const [previewSchedule, setPreviewSchedule] = useState<WorkSchedule | null>(null);
   const isCommander = user?.role === "COMMANDER";
   const { confirm, confirmation } = useInAppConfirm();
@@ -50,12 +50,14 @@ export default function IntegratedAreaClient() {
         completed += 1;
         if (!background) setLoadProgress(25 + completed * 25);
       });
-      const [page, summary, roster] = await Promise.all([
-        tracked(service.list(viewScope === "mine")),
+      const [page, mine, summary, roster] = await Promise.all([
+        tracked(service.list(false)),
+        tracked(me.role === "SOLDIER" ? service.list(true) : Promise.resolve(null)),
         tracked(api.dashboard()),
         tracked(me.role === "COMMANDER" ? api.soldiers() : Promise.resolve(null)),
       ]);
       setSchedules(page.content);
+      setPersonalSchedules(mine?.content ?? []);
       setSoldiers(roster?.content ?? []);
       setBusinessWeek({ from: summary.weekStartDate, to: summary.weekEndDate });
       setBusinessClock({ value: summary.businessTime, simulationEnabled: summary.simulationEnabled });
@@ -70,7 +72,7 @@ export default function IntegratedAreaClient() {
       if (cause instanceof ApiError && cause.status === 401) router.replace("/");
       else if (!background) setError(cause instanceof Error ? cause.message : "Không thể tải dữ liệu địa bàn.");
     } finally { if (!background) setLoading(false); }
-  }, [router, viewScope]);
+  }, [router]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
   useVisibilityPolling(() => user ? load(true, user) : undefined, !loading && Boolean(user));
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(""), 2600); return () => clearTimeout(timer); }, [toast]);
@@ -120,7 +122,12 @@ export default function IntegratedAreaClient() {
   return <OperationsShell active="area" title="Theo dõi tình hình trên địa bàn" subtitle={isCommander ? "Phân công lực lượng nắm tình hình địa bàn phường Bắc Cam Ranh theo từng buổi." : "Theo dõi lịch chung của đơn vị và lượt được phân công."} businessTime={businessClock.value} simulationEnabled={businessClock.simulationEnabled} onTimeChanged={() => void load(true)} user={user} onLogout={() => void logout()}>
     {loading && <InlineLoadingIndicator message={loadMessage}/>}
     {error && <div className="module-notification"><span>!</span><div><strong>Không thể thực hiện</strong><p>{error}</p></div></div>}
-    {!loading && !draft && <><div className="module-actions-bar"><div><strong>{isCommander ? "Danh sách lịch theo dõi" : viewScope === "unit" ? "Lịch đơn vị" : "Lịch của tôi"}</strong><span>{viewScope === "mine" ? "Các lượt được phân công trực tiếp" : "Lịch theo dõi địa bàn đã công bố"}</span></div>{!isCommander && <div className="scope-tabs"><button className={viewScope === "unit" ? "active" : ""} onClick={() => setViewScope("unit")}>Lịch đơn vị</button><button className={viewScope === "mine" ? "active" : ""} onClick={() => setViewScope("mine")}>Lịch của tôi</button></div>}{isCommander && <button className="btn btn-primary" onClick={create}>+ Tạo lịch theo dõi</button>}</div><section className="module-list-panel">{schedules.length ? <div className="module-list-scroll"><table className="module-list-table"><thead><tr><th>Tuần</th><th>Khoảng ngày</th><th>Trạng thái</th><th>Người tạo</th><th>Cập nhật</th><th>Thao tác</th></tr></thead><tbody>{schedules.map((schedule) => <tr key={schedule.id}><td><strong>{schedule.title}</strong><small>{schedule.items.length} lượt theo dõi</small></td><td>{formatModuleDate(schedule.weekStartDate)} – {formatModuleDate(schedule.weekEndDate)}</td><td><ScheduleStatusBadge status={schedule.status}/></td><td>{schedule.createdBy.fullName}</td><td>{new Date(schedule.updatedAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</td><td><div className="row-actions"><button onClick={() => setDraft(schedule)}>{isCommander ? "Xem / Chỉnh sửa" : "Xem chi tiết"}</button><PdfPreviewButton onClick={() => setPreviewSchedule(schedule)}/>{isCommander && schedule.status === "DRAFT" && <><button className="primary-link" onClick={() => { setDraft(schedule); setConfirmPublish(true); }}>Công bố</button><button className="danger-link" onClick={() => void remove(schedule)}>Xóa</button></>}</div></td></tr>)}</tbody></table></div> : <div className="module-empty"><h3>Chưa có lịch theo dõi địa bàn</h3><p>{isCommander ? "Tạo lịch mới để phân công lực lượng." : viewScope === "mine" ? "Đồng chí chưa được phân công theo dõi địa bàn." : "Đơn vị chưa công bố lịch theo dõi địa bàn."}</p></div>}</section></>}
+    {!loading && !draft && <>
+      <div className="module-actions-bar"><div><strong>{isCommander ? "Danh sách lịch theo dõi" : "Nhiệm vụ địa bàn cá nhân"}</strong><span>{isCommander ? "Lịch theo dõi địa bàn của đơn vị" : "Các lượt được phân công trực tiếp cho đồng chí"}</span></div>{isCommander && <button className="btn btn-primary" onClick={create}>+ Tạo lịch theo dõi</button>}</div>
+      {!isCommander && <AreaScheduleCollection className="personal-schedule-section" title="Phân công của tôi" empty="Đồng chí chưa được phân công theo dõi địa bàn." schedules={personalSchedules} commander={false} onOpen={setDraft} onPreview={setPreviewSchedule}/>}
+      {!isCommander && <div className="module-section-heading"><span>KẾ HOẠCH CHUNG</span><h2>Theo dõi địa bàn toàn đơn vị</h2><p>Nội dung chung đã được Chỉ huy công bố.</p></div>}
+      <AreaScheduleCollection title={isCommander ? "Lịch theo dõi địa bàn" : "Lịch đơn vị"} empty={isCommander ? "Tạo lịch mới để phân công lực lượng." : "Đơn vị chưa công bố lịch theo dõi địa bàn."} schedules={schedules} commander={Boolean(isCommander)} onOpen={setDraft} onPreview={setPreviewSchedule} onPublish={(schedule) => { setDraft(schedule); setConfirmPublish(true); }} onRemove={(schedule) => void remove(schedule)}/>
+    </>}
     {draft && draft.id > 0 && isCommander && <div className="editor-delete-action"><button className="btn btn-danger" disabled={saving} onClick={() => void remove(draft)}>Xóa lịch</button></div>}
     {draft && <AreaEditor schedule={draft} soldiers={soldiers} readOnly={!isCommander} onChange={setDraft} onBack={() => setDraft(null)} onSave={() => draft.id ? void persist() : setCreateConfirm("save")} onPublish={() => draft.id ? setConfirmPublish(true) : setCreateConfirm("publish")}/>}
     {weekCreateOpen && <WeekStartModal title="Tạo lịch theo dõi địa bàn" initialDate={businessWeek.from} onCancel={() => setWeekCreateOpen(false)} onConfirm={create}/>}
@@ -130,6 +137,10 @@ export default function IntegratedAreaClient() {
     {previewSchedule && <SchedulePreview orientation="portrait" onClose={() => setPreviewSchedule(null)} onDownload={() => printPdfFile(reportFilename("lich-theo-doi-dia-ban", previewSchedule.weekStartDate, previewSchedule.weekEndDate))}><AreaMonitoringReport schedule={previewSchedule}/></SchedulePreview>}
     {confirmation}
   </OperationsShell>;
+}
+
+function AreaScheduleCollection({ schedules, commander, title, empty, className = "", onOpen, onPreview, onPublish, onRemove }: { schedules: WorkSchedule[]; commander: boolean; title: string; empty: string; className?: string; onOpen: (schedule: WorkSchedule) => void; onPreview: (schedule: WorkSchedule) => void; onPublish?: (schedule: WorkSchedule) => void; onRemove?: (schedule: WorkSchedule) => void }) {
+  return <section className={`module-list-panel schedule-collection ${className}`}><header className="schedule-collection-head"><strong>{title}</strong><span>{schedules.reduce((total, schedule) => total + schedule.items.length, 0)} lượt theo dõi</span></header>{schedules.length ? <div className="module-list-scroll"><table className="module-list-table"><thead><tr><th>Tuần</th><th>Khoảng ngày</th><th>Trạng thái</th><th>Người tạo</th><th>Cập nhật</th><th>Thao tác</th></tr></thead><tbody>{schedules.map((schedule) => <tr key={schedule.id}><td><strong>{schedule.title}</strong><small>{schedule.items.length} lượt theo dõi</small></td><td>{formatModuleDate(schedule.weekStartDate)} – {formatModuleDate(schedule.weekEndDate)}</td><td><ScheduleStatusBadge status={schedule.status}/></td><td>{schedule.createdBy.fullName}</td><td>{new Date(schedule.updatedAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</td><td><div className="row-actions"><button onClick={() => onOpen(schedule)}>{commander ? "Xem / Chỉnh sửa" : "Xem nhiệm vụ"}</button><PdfPreviewButton onClick={() => onPreview(schedule)}/>{commander && schedule.status === "DRAFT" && <><button className="primary-link" onClick={() => onPublish?.(schedule)}>Công bố</button><button className="danger-link" onClick={() => onRemove?.(schedule)}>Xóa</button></>}</div></td></tr>)}</tbody></table></div> : <div className="module-empty"><h3>Chưa có dữ liệu</h3><p>{empty}</p></div>}</section>;
 }
 
 function AreaEditor({ schedule, soldiers, readOnly, onChange, onBack, onSave, onPublish }: { schedule: WorkSchedule; soldiers: Soldier[]; readOnly: boolean; onChange: (value: WorkSchedule) => void; onBack: () => void; onSave: () => void; onPublish: () => void }) {
@@ -151,25 +162,25 @@ function AreaEditor({ schedule, soldiers, readOnly, onChange, onBack, onSave, on
     <div className="module-editor-toolbar"><button className="back-link" onClick={onBack}>← Danh sách lịch</button><div><button className="btn btn-secondary" onClick={onSave}>Lưu nháp</button>{schedule.status === "DRAFT" && <button className="btn btn-primary" onClick={onPublish}>Công bố lịch</button>}</div></div>
     <section className="area-info-banner"><div><span>PHẠM VI THEO DÕI</span><strong>{schedule.scopeArea || "Chưa nhập phạm vi"} · {formatModuleDate(schedule.weekStartDate)} – {formatModuleDate(schedule.weekEndDate)}</strong></div><ScheduleStatusBadge status={schedule.status}/></section>
     <section className="general-info-panel"><div className="general-info-grid"><label><span>Tiêu đề</span><input value={schedule.title} onChange={(event) => onChange({ ...schedule, title: event.target.value })}/></label><label><span>Phạm vi</span><input value={schedule.scopeArea ?? ""} onChange={(event) => onChange({ ...schedule, scopeArea: event.target.value })}/></label></div></section>
-    <div className="area-day-grid">{datesOfWeek(schedule.weekStartDate).map((date, dayIndex) => <section className="area-day-card" key={date}>
-      <header><div><span>{String(dayIndex + 2).padStart(2, "0")}</span><div><strong>{formatModuleDate(date)}</strong><small>Phân công theo buổi</small></div></div></header>
-      {(["MORNING", "AFTERNOON"] as WorkPeriod[]).map((period) => {
-        const shift = schedule.items.find((item) => item.workDate === date && item.period === period);
-        if (!shift) return null;
-        return <div className={`area-shift ${period === "MORNING" ? "morning" : "afternoon"}`} key={shift.id}>
-          <div className="area-shift-title"><i/><strong>{period === "MORNING" ? "BUỔI SÁNG" : "BUỔI CHIỀU"}</strong></div>
+    <div className="area-day-grid">{datesOfWeek(schedule.weekStartDate).map((date, dayIndex) => {
+      const dayItems = schedule.items.filter((item) => item.workDate === date);
+      return <section className="area-day-card" key={date}>
+        <header><div><span>{String(dayIndex + 2).padStart(2, "0")}</span><div><strong>{formatModuleDate(date)}</strong><small>{dayItems.length} lượt theo dõi</small></div></div><button type="button" className="btn btn-outline" onClick={() => onChange({ ...schedule, items: [...schedule.items, blankShift(date, dayItems.length % 2 ? "AFTERNOON" : "MORNING", -(Date.now() + schedule.items.length))] })}>+ Thêm nội dung</button></header>
+        {dayItems.map((shift, index) => <div className={`area-shift ${shift.period === "MORNING" ? "morning" : "afternoon"}`} key={shift.id}>
+          <div className="area-shift-title"><i/><strong>LƯỢT {String(index + 1).padStart(2, "0")}</strong><button type="button" className="area-remove-row" aria-label="Xóa lượt theo dõi" onClick={() => onChange({ ...schedule, items: schedule.items.filter((item) => item.id !== shift.id) })}>×</button></div>
           <div className="area-shift-fields area-shift-fields-complete">
-            <label><span>Khu vực</span><input value={shift.location ?? ""} onChange={(event) => update(shift.id, { location: event.target.value })}/></label>
+            <label><span>Buổi</span><select value={shift.period} onChange={(event) => update(shift.id, { period: event.target.value as WorkPeriod })}><option value="MORNING">Sáng</option><option value="AFTERNOON">Chiều</option><option value="EVENING">Tối</option></select></label>
             <label><span>Bắt đầu</span><input type="time" value={shift.startTime?.slice(0, 5) ?? ""} onChange={(event) => update(shift.id, { startTime: event.target.value })}/></label>
             <label><span>Kết thúc</span><input type="time" value={shift.endTime?.slice(0, 5) ?? ""} onChange={(event) => update(shift.id, { endTime: event.target.value })}/></label>
-            <label><span>Nội dung</span><input value={shift.content ?? ""} onChange={(event) => update(shift.id, { content: event.target.value })}/></label>
+            <label><span>Khu vực</span><input value={shift.location ?? ""} onChange={(event) => update(shift.id, { location: event.target.value })}/></label>
+            <label className="content-field"><span>Nội dung</span><textarea rows={2} value={shift.content ?? ""} onChange={(event) => update(shift.id, { content: event.target.value })}/></label>
             <label className="area-assignee-field"><span>Thành phần / người thực hiện</span><SoldierAssignmentDropdown soldiers={soldiers} selected={shift.assignedSoldiers} onChange={(assignedSoldiers) => update(shift.id, { assignedSoldiers, participantsDescription: assignedSoldiers.map((soldier) => soldier.fullName).join(", ") })}/></label>
-            <label><span>Chuẩn bị</span><input value={shift.preparation ?? ""} onChange={(event) => update(shift.id, { preparation: event.target.value })}/></label>
-            <label className="wide"><span>Ghi chú</span><input value={shift.note ?? ""} onChange={(event) => update(shift.id, { note: event.target.value })}/></label>
+            <label><span>Chuẩn bị</span><textarea rows={2} value={shift.preparation ?? ""} onChange={(event) => update(shift.id, { preparation: event.target.value })}/></label>
+            <label className="wide"><span>Ghi chú</span><textarea rows={2} value={shift.note ?? ""} onChange={(event) => update(shift.id, { note: event.target.value })}/></label>
           </div>
-        </div>;
-      })}
-    </section>)}</div>
+        </div>)}
+      </section>;
+    })}</div>
     <section className="area-note"><strong>Ghi chú thực hiện</strong><textarea rows={4} value={schedule.generalNote ?? ""} onChange={(event) => onChange({ ...schedule, generalNote: event.target.value })}/></section>
   </>;
 }

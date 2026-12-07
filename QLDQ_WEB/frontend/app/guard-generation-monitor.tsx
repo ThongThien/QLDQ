@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { api, ApiError, AUTH_IDENTITY_CHANGED_EVENT, currentAuthUsername, type GuardWeekJob } from "./api-client";
 
 const STORAGE_KEY_PREFIX = "qldq.guard-week-generation";
@@ -42,6 +43,7 @@ export function announceGuardGeneration(job: GuardWeekJob) {
 }
 
 export function GuardGenerationMonitor() {
+  const router = useRouter();
   const [job, setJob] = useState<StoredJob | null>(null);
   const jobId = job?.jobId;
   const jobStatus = job?.status;
@@ -77,6 +79,15 @@ export function GuardGenerationMonitor() {
         setJob(next);
         if (next.status === "COMPLETED") {
           removeStoredJob();
+          if (window.location.pathname !== "/") {
+            const params = new URLSearchParams({
+              view: "schedules",
+              weekStart: next.weekStartDate,
+              guardGenerated: "1",
+            });
+            router.push(`/?${params.toString()}`);
+            return;
+          }
           window.dispatchEvent(new CustomEvent(GUARD_GENERATION_COMPLETED, { detail: next }));
           timer = window.setTimeout(() => setJob(null), 4500);
         } else if (next.status === "FAILED") {
@@ -97,7 +108,7 @@ export function GuardGenerationMonitor() {
     };
     timer = window.setTimeout(poll, 250);
     return () => { disposed = true; window.clearTimeout(timer); };
-  }, [jobId, jobStatus]);
+  }, [jobId, jobStatus, router]);
 
   if (!job) return null;
   const failed = job.status === "FAILED";

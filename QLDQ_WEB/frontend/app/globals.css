@@ -8662,3 +8662,381 @@ body {
   from { transform: translateY(24px); opacity: .7; }
   to { transform: translateY(0); opacity: 1; }
 }
+
+/* Nâng cấp tác nghiệp: bố cục hành chính gọn, rõ và ưu tiên thiết bị di động. */
+.home-command-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.home-command-stack > *,
+.home-dashboard .panel,
+.soldier-roster-heading,
+.soldier-roster-heading h2,
+.guard-overview,
+.guard-overview strong,
+.guard-overview-list > button > strong {
+  color: #172b3d;
+}
+
+.schedule-collection-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #d7e0e7;
+  background: #f7fafc;
+  color: #172b3d;
+}
+
+.schedule-collection-head > span {
+  color: #5f7182;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.personal-schedule-section {
+  border-left: 4px solid #18764b;
+}
+
+.module-section-heading {
+  margin: 24px 0 10px;
+}
+
+.module-section-heading > span {
+  color: #0f477a;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.module-section-heading h2 {
+  margin: 4px 0;
+  color: #172b3d;
+  font-size: 21px;
+}
+
+.module-section-heading p {
+  margin: 0;
+  color: #607284;
+}
+
+.operations-content:has(.module-editor-toolbar .btn) {
+  position: fixed;
+  z-index: 80;
+  inset: 12px;
+  width: auto;
+  max-width: none;
+  height: calc(100dvh - 24px);
+  margin: 0;
+  padding: 0 24px 30px;
+  overflow: auto;
+  border: 1px solid #aebdca;
+  background: #eef2f5;
+  box-shadow: 0 24px 70px rgba(4, 20, 35, .32);
+}
+
+.operations-content:has(.module-editor-toolbar .btn) > .module-page-title {
+  display: none;
+}
+
+.operations-content:has(.module-editor-toolbar .btn) .module-editor-toolbar {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  margin: 0 -24px 18px;
+  padding: 13px 24px;
+  border-bottom: 1px solid #c4d0da;
+  background: rgba(255, 255, 255, .97);
+  box-shadow: 0 4px 12px rgba(16, 43, 66, .08);
+}
+
+.operations-content:has(.module-editor-toolbar .btn) .general-info-panel,
+.operations-content:has(.module-editor-toolbar .btn) .area-info-banner,
+.operations-content:has(.module-editor-toolbar .btn) .day-sections,
+.operations-content:has(.module-editor-toolbar .btn) .area-day-grid,
+.operations-content:has(.module-editor-toolbar .btn) .area-note {
+  width: min(1480px, 100%);
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.operations-content:has(.module-editor-toolbar .btn) .general-info-panel,
+.operations-content:has(.module-editor-toolbar .btn) .day-section,
+.operations-content:has(.module-editor-toolbar .btn) .area-day-card,
+.operations-content:has(.module-editor-toolbar .btn) .area-note {
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(15, 42, 68, .07);
+}
+
+.work-item-fields textarea,
+.area-shift-fields textarea,
+.general-info-grid textarea,
+.area-note textarea {
+  field-sizing: content;
+  min-height: 44px;
+  max-height: 240px;
+  resize: vertical;
+  overflow-y: auto;
+  line-height: 1.45;
+}
+
+.area-day-card > header {
+  gap: 12px;
+}
+
+.area-day-card > header > .btn {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.area-shift-fields textarea,
+.area-shift-fields select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 10px;
+  border: 1px solid #bdcbd6;
+  border-radius: 3px;
+  background: #fff;
+  color: #172b3d;
+  font: inherit;
+}
+
+.area-shift-fields-complete {
+  grid-template-columns: 110px 110px 110px minmax(150px, 1fr) minmax(240px, 2fr) minmax(260px, 2fr);
+}
+
+.area-shift-fields-complete .content-field,
+.area-shift-fields-complete .area-assignee-field {
+  grid-column: span 2;
+}
+
+.area-remove-row {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: #a22b2b;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.duty-roster-grid article.current-squad {
+  border-color: #168055;
+  border-top-color: #168055;
+  background: #eaf8f0;
+  box-shadow: 0 0 0 2px rgba(22, 128, 85, .13);
+}
+
+.duty-roster-grid article.current-squad > div {
+  background: #d9f1e4;
+}
+
+.current-squad-label {
+  display: inline-flex;
+  width: fit-content;
+  margin-top: 14px;
+  padding: 5px 9px;
+  background: #168055;
+  color: #fff;
+  font-size: 12px;
+}
+
+.settings-password-form {
+  display: grid;
+  gap: 13px;
+  padding: 20px;
+}
+
+.settings-password-form label {
+  display: grid;
+  gap: 6px;
+  color: #34495b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.settings-password-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 1px solid #bdcbd6;
+  border-radius: 3px;
+  background: #fff;
+  color: #172b3d;
+}
+
+.settings-password-message {
+  margin: 0;
+  padding: 9px 11px;
+  border-left: 3px solid #a22b2b;
+  background: #fff1f1;
+  color: #8f2424;
+}
+
+.settings-password-message.success {
+  border-color: #168055;
+  background: #eaf8f0;
+  color: #11643f;
+}
+
+@media (max-width: 900px) {
+  .sidebar,
+  .sidebar.sidebar-open {
+    background: #0b3156 !important;
+    color: #fff !important;
+  }
+
+  .sidebar .role-card,
+  .sidebar-foot {
+    border-color: rgba(255, 255, 255, .18);
+    background: rgba(255, 255, 255, .08);
+  }
+
+  .sidebar .role-card strong,
+  .sidebar .role-card span,
+  .sidebar-foot strong,
+  .sidebar-foot span,
+  .sidebar-foot small,
+  .sidebar nav .sidebar-nav-link,
+  .sidebar nav .sidebar-nav-link .nav-label,
+  .sidebar nav .sidebar-nav-link svg {
+    color: #fff !important;
+    stroke: currentColor;
+  }
+
+  .sidebar nav .sidebar-nav-link.active {
+    background: #fff !important;
+    color: #0b3156 !important;
+  }
+
+  .sidebar nav .sidebar-nav-link.active .nav-label,
+  .sidebar nav .sidebar-nav-link.active svg {
+    color: #0b3156 !important;
+  }
+
+  .schedule-collection .module-list-scroll {
+    overflow: visible;
+  }
+
+  .schedule-collection .module-list-table,
+  .schedule-collection .module-list-table tbody,
+  .schedule-collection .module-list-table tr,
+  .schedule-collection .module-list-table td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .schedule-collection .module-list-table thead,
+  .schedule-collection .module-list-table td:nth-child(4),
+  .schedule-collection .module-list-table td:nth-child(5) {
+    display: none;
+  }
+
+  .schedule-collection .module-list-table tr {
+    padding: 14px;
+    border-bottom: 1px solid #d7e0e7;
+    background: #fff;
+  }
+
+  .schedule-collection .module-list-table td {
+    padding: 3px 0;
+    border: 0;
+    color: #34495b;
+  }
+
+  .schedule-collection .module-list-table td:first-child strong {
+    color: #172b3d;
+    font-size: 16px;
+  }
+
+  .schedule-collection .module-list-table td:nth-child(6) {
+    margin-top: 9px;
+  }
+
+  .schedule-collection .row-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .schedule-collection .row-actions > button {
+    min-height: 40px;
+  }
+
+  .operations-content:has(.module-editor-toolbar .btn) {
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    padding: 0 12px calc(20px + env(safe-area-inset-bottom));
+    border: 0;
+  }
+
+  .operations-content:has(.module-editor-toolbar .btn) .module-editor-toolbar {
+    margin: 0 -12px 12px;
+    padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+  }
+
+  .operations-content:has(.module-editor-toolbar .btn) .module-editor-toolbar > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .work-item-row {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+
+  .work-item-actions {
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+
+  .area-day-card > header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .area-day-card > header > .btn {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .soldier-roster-heading p {
+    display: none;
+  }
+
+  .soldier-roster-heading h2,
+  .guard-overview-list > button > strong,
+  .weekly-table th,
+  .weekly-table td {
+    color: #172b3d !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .home-command-stack {
+    gap: 10px;
+  }
+
+  .home-command-stack .panel,
+  .personal-schedule-section,
+  .schedule-collection {
+    border-radius: 3px;
+  }
+
+  .area-shift-fields-complete,
+  .area-shift-fields-complete .content-field,
+  .area-shift-fields-complete .area-assignee-field,
+  .area-shift-fields-complete .wide {
+    grid-column: auto;
+    grid-template-columns: 1fr;
+  }
+
+  .settings-password-form {
+    padding: 16px;
+  }
+}

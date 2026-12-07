@@ -128,6 +128,7 @@ export function printPdfFile(filename: string) {
 }
 
 export function OperationsShell({ active, title, subtitle, businessTime, simulationEnabled, onTimeChanged, user, onLogout, showWeekSelector = true, children }: { active: "work" | "area" | "duty" | "leave" | "settings"; title: string; subtitle: string; businessTime?: string; simulationEnabled?: boolean; onTimeChanged?: () => void; user: AuthUser | null; onLogout: () => void; showWeekSelector?: boolean; children: ReactNode }) {
+  void onTimeChanged;
   const [menuOpen, setMenuOpen] = useState(false);
   const { confirm, confirmation } = useInAppConfirm();
   const commander = user?.role === "COMMANDER";

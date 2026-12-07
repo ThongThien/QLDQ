@@ -102,7 +102,7 @@ function writeCache<T>(path: string, data: T, persist = true, key = cacheKey(pat
 }
 
 export type UserRole = "COMMANDER" | "SOLDIER";
-export type AuthUser = { id: number; username: string; fullName: string; rankOrPosition: string | null; role: UserRole };
+export type AuthUser = { id: number; username: string; fullName: string; rankOrPosition: string | null; role: UserRole; squad: Squad | null };
 export type SoldierBrief = { id: number; username: string; fullName: string; rankOrPosition: string | null; active: boolean };
 export type Assignment = { id: number; soldier: SoldierBrief; acknowledgedAt: string | null; status: "ASSIGNED" | "COMPLETED"; resultCondition: "NORMAL" | "INCIDENT" | "REQUIRES_REPORT" | null; resultContent: string | null; incidentNote: string | null; completedAt: string | null };
 export type GuardShift = { id: number; startAt: string; endAt: string; date: string; startTime: string; endTime: string; location: string; note: string | null; managementStatus: "DRAFT" | "PUBLISHED" | "CANCELLED"; occurrenceStatus: "UPCOMING" | "ONGOING" | "COMPLETED"; status: "DRAFT" | "PUBLISHED" | "COMPLETED" | "CANCELLED"; createdBy: SoldierBrief; assignedSoldiers: SoldierBrief[]; assignments: Assignment[]; acknowledged: boolean; hasIncident: boolean; createdAt: string; updatedAt: string };
@@ -192,10 +192,16 @@ async function request<T>(path: string, init: RequestInit = {}, invalidateCache 
   return body;
 }
 
-async function cachedRequest<T>(path: string, staleTimeMs: number, persist = true): Promise<T> {
-  const cached = readCache<T>(path);
-  if (cached && Date.now() - cached.savedAt < staleTimeMs) return cached.data;
+async function cachedRequest<T>(path: string, staleTimeMs: number, persist = true, force = false): Promise<T> {
   const key = cacheKey(path);
+  if (force) {
+    memoryCache.delete(key);
+    inFlightRequests.delete(key);
+    cacheGeneration += 1;
+    if (typeof window !== "undefined") window.localStorage.removeItem(key);
+  }
+  const cached = force ? undefined : readCache<T>(path);
+  if (cached && Date.now() - cached.savedAt < staleTimeMs) return cached.data;
   const pending = inFlightRequests.get(key) as Promise<T> | undefined;
   if (pending) return pending;
   const generation = cacheGeneration;
@@ -241,8 +247,10 @@ export const api = {
       try { await request<void>("/auth/logout", { method: "POST" }); }
       finally { clearCurrentUserCache(); writeSessionUser(null); setCacheUser("anonymous"); csrfToken = null; }
     },
+    changePassword: (currentPassword: string, newPassword: string) =>
+      request<void>("/auth/password", { method: "PATCH", body: JSON.stringify({ currentPassword, newPassword }) }, false),
   },
-  dashboard: () => cachedRequest<Dashboard>("/dashboard", SESSION_CACHE_TTL),
+  dashboard: (force = false) => cachedRequest<Dashboard>("/dashboard", SESSION_CACHE_TTL, true, force),
   timeSimulation: {
     status: () => request<TimeSimulationStatus>("/dev/time"),
     set: (simulatedAt: string) => request<TimeSimulationStatus>("/dev/time", { method: "PUT", body: JSON.stringify({ simulatedAt }) }),
@@ -294,13 +302,13 @@ export const api = {
   createDutyTag: (body: { name: string; guardEligible: boolean }) => request<DutyTag>("/soldiers/duty-tags", { method: "POST", body: JSON.stringify(body) }),
   updateDutyTag: (id: number, body: { name: string; guardEligible: boolean }) => request<DutyTag>(`/soldiers/duty-tags/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   guards: {
-    list: (from: string, to: string, soldierId?: number) => { const path = `/guard-shifts${query({ from, to, soldierId, size: 100 })}`; return cachedRequest<Page<GuardShift>>(path, SESSION_CACHE_TTL); },
+    list: (from: string, to: string, soldierId?: number, force = false) => { const path = `/guard-shifts${query({ from, to, soldierId, size: 100 })}`; return cachedRequest<Page<GuardShift>>(path, SESSION_CACHE_TTL, true, force); },
     get: (id: number) => cachedRequest<GuardShift>(`/guard-shifts/${id}`, SESSION_CACHE_TTL),
     create: (body: GuardShiftInput) => request<GuardShift>("/guard-shifts", { method: "POST", body: JSON.stringify(body) }),
     generateWeek: (weekStartDate: string, teams: GuardTeamInput[], dailyDutyOfficerIds: number[] = []) => request<GuardWeekResponse>("/guard-shifts/generate-week", { method: "POST", body: JSON.stringify({ weekStartDate, teams, dailyDutyOfficerIds }) }),
     startGenerateWeek: (weekStartDate: string, teams: GuardTeamInput[], dailyDutyOfficerIds: number[] = []) => request<GuardWeekJob>("/guard-shifts/generate-week-jobs", { method: "POST", body: JSON.stringify({ weekStartDate, teams, dailyDutyOfficerIds }) }),
     generateWeekProgress: (jobId: string) => request<GuardWeekJob>(`/guard-shifts/generate-week-jobs/${jobId}`),
-    signOff: (weekStartDate: string) => cachedRequest<GuardWeekSignOff>(`/guard-shifts/weeks/${weekStartDate}/sign-off`, SESSION_CACHE_TTL),
+    signOff: (weekStartDate: string, force = false) => cachedRequest<GuardWeekSignOff>(`/guard-shifts/weeks/${weekStartDate}/sign-off`, SESSION_CACHE_TTL, true, force),
     signWeek: (weekStartDate: string, body: { password: string; note: string }) => request<GuardWeekSignOff>(`/guard-shifts/weeks/${weekStartDate}/sign-off`, { method: "POST", body: JSON.stringify(body) }),
     update: (id: number, body: GuardShiftInput) => request<GuardShift>(`/guard-shifts/${id}`, { method: "PUT", body: JSON.stringify(body) }),
     status: (id: number, status: "PUBLISHED" | "CANCELLED") => request<GuardShift>(`/guard-shifts/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),

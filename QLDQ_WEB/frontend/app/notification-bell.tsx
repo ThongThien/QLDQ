@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type NotificationItem } from "./api-client";
 import { useVisibilityPolling } from "./use-visibility-polling";
 import { useRouter } from "next/navigation";
@@ -14,10 +14,9 @@ export function NotificationBell({ accountKey }: { accountKey: string }) {
   const [error, setError] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef(accountKey);
-  accountRef.current = accountKey;
   const router = useRouter();
 
-  async function refreshCount() {
+  const refreshCount = useCallback(async () => {
     const requestedFor = accountKey;
     try {
       const result = await api.notifications.unreadCount();
@@ -25,16 +24,12 @@ export function NotificationBell({ accountKey }: { accountKey: string }) {
     } catch (cause) {
       if (accountRef.current === requestedFor && !(cause instanceof ApiError && cause.status === 401)) setError("Không thể cập nhật thông báo.");
     }
-  }
+  }, [accountKey]);
 
   useEffect(() => {
-    setOpen(false);
-    setItems([]);
-    setUnread(0);
-    setLoading(false);
-    setError("");
+    accountRef.current = accountKey;
     queueMicrotask(() => void refreshCount());
-  }, [accountKey]);
+  }, [accountKey, refreshCount]);
   useVisibilityPolling(refreshCount);
 
   useEffect(() => {

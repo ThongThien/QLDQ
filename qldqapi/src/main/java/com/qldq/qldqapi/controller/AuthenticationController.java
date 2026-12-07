@@ -3,6 +3,7 @@ package com.qldq.qldqapi.controller;
 import com.qldq.qldqapi.dto.AuthDtos.AuthUserResponse;
 import com.qldq.qldqapi.dto.AuthDtos.CsrfTokenResponse;
 import com.qldq.qldqapi.dto.AuthDtos.LoginRequest;
+import com.qldq.qldqapi.dto.AuthDtos.ChangePasswordRequest;
 import com.qldq.qldqapi.security.AuthenticatedUser;
 import com.qldq.qldqapi.service.AuthenticationService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,7 +37,14 @@ public class AuthenticationController {
 
     @GetMapping("/me")
     public AuthUserResponse me(Authentication authentication) {
-        return AuthUserResponse.from((AuthenticatedUser) authentication.getPrincipal());
+        return authenticationService.currentUser(((AuthenticatedUser) authentication.getPrincipal()).id());
+    }
+
+    @PatchMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(@Valid @RequestBody ChangePasswordRequest request,
+                               Authentication authentication) {
+        authenticationService.changePassword(((AuthenticatedUser) authentication.getPrincipal()).id(), request);
     }
 
     @PostMapping("/logout")

@@ -1,0 +1,23 @@
+# Kịch bản video: Chuyển đổi số công tác quản lý Dân quân thường trực
+
+Thời lượng mục tiêu: **145 giây**. Hướng thể hiện: phóng sự ngắn, trang trọng; hạn chế quay mặt người thật. Web App chỉ là hình ảnh minh họa cho sự thay đổi phương thức làm việc.
+
+| Thời gian | Hình ảnh / cách quay | Lời dẫn | Thông điệp |
+|---|---|---|---|
+| 0–12 giây | Cận cảnh sổ gác, bảng lịch giấy, bút đánh dấu; chuyển nhanh giữa nhiều trang và một dòng bị sửa. Âm thanh lật giấy, đồng hồ. | “Mỗi ngày tại đơn vị Dân quân thường trực, quân số, lịch gác và nhiệm vụ đều phải được cập nhật chính xác. Khi thông tin còn nằm rải rác trên sổ sách và bảng biểu, một thay đổi nhỏ cũng có thể mất nhiều thời gian để thông báo và kiểm tra lại.” | Nêu vấn đề thực tế, không phê phán cách làm cũ. |
+| 12–27 giây | Góc quay sau vai chiến sĩ đang đối chiếu sổ gác; cận cảnh điện thoại có tin nhắn trao đổi lịch; không cần lộ mặt. | “Chỉ huy khó theo dõi tập trung. Chiến sĩ phải hỏi lại ca trực. Việc tra cứu, tổng hợp và lưu vết phụ thuộc nhiều vào trao đổi thủ công. Thực tế đó đặt ra yêu cầu đổi mới phương thức quản lý, nhưng vẫn phải bám sát nghiệp vụ của đơn vị.” | Nhu cầu đổi mới xuất phát từ công việc hằng ngày. |
+| 27–44 giây | Bàn làm việc với sơ đồ nghiệp vụ, mẫu lịch giấy và màn hình code; chèn cảnh tìm hiểu tài liệu, thử nghiệm AI, kiểm tra kết quả. | “Từ yêu cầu ấy, chúng tôi chủ động nghiên cứu công nghệ, chuẩn hóa từng quy trình và ứng dụng trí tuệ nhân tạo như một công cụ hỗ trợ. Mỗi chức năng được xây dựng từ biểu mẫu thật, kiểm tra bằng dữ liệu thật và điều chỉnh theo cách đơn vị đang vận hành.” | Chủ động học hỏi, AI hỗ trợ chứ không thay thế con người. |
+| 44–63 giây | Chỉ huy thao tác trên máy tính: màn hình tổng quan ngắn, mở biểu mẫu lịch công tác dạng tài liệu, thêm một dòng trong ngày. | “Giải pháp số hóa dữ liệu trên một hệ thống tập trung. Chỉ huy có thể lập kế hoạch theo đúng biểu mẫu hành chính, bổ sung nhiệm vụ theo từng ngày, phân công lực lượng và kiểm soát toàn bộ nội dung trước khi công bố.” | Số hóa đúng nghiệp vụ, không chỉ chuyển giấy thành màn hình. |
+| 63–82 giây | Minh họa tạo lịch gác, chọn tổ và trực ban; chuyển sang bảng tuần đã tạo. Chèn đồ họa 07 giờ đến 07 giờ hôm sau. | “Lịch gác được hỗ trợ sắp xếp theo ngày nghiệp vụ từ bảy giờ sáng đến bảy giờ sáng hôm sau. Hệ thống kiểm tra quân số đủ điều kiện, hỗ trợ xoay ca và ghi nhận người trực ban, giúp giảm thao tác lặp lại nhưng vẫn giữ quyền quyết định của Chỉ huy.” | Công nghệ hỗ trợ ra quyết định và giảm sai sót. |
+| 82–101 giây | Chiến sĩ mở Web App đã cài trên điện thoại từ biểu tượng logo; thấy ngay ca của mình, nhiệm vụ cá nhân và thông báo. | “Sau khi kế hoạch được công bố, chiến sĩ nhận thông tin trực tiếp trên Web App cài ở điện thoại. Ca trực và nhiệm vụ cá nhân được ưu tiên hiển thị; mọi cập nhật được truyền đạt hai chiều, đúng người, đúng thời điểm.” | Kết nối Chỉ huy – chiến sĩ, phù hợp thiết bị thực tế. |
+| 101–119 giây | Chiến sĩ xác nhận ca, nhập kết quả ngắn; Chỉ huy xem trạng thái, duyệt đơn tranh thủ và xem bản PDF có chữ ký. | “Kết quả thực hiện, sự cố, đơn tranh thủ và thông báo được lưu vết thống nhất. Chỉ huy theo dõi tiến độ, xử lý đề nghị và tổng hợp biểu mẫu mà không phải dò lại nhiều nguồn thông tin.” | Minh bạch, có lưu vết, giảm tổng hợp thủ công. |
+| 119–136 giây | Chia đôi khung hình: sổ gác vẫn hiện diện bên trái, dữ liệu số và biểu mẫu bên phải; đồ họa ‘Tập trung – Chủ động – Minh bạch’. | “Giải pháp không tách rời nền nếp công tác, mà bổ sung một phương thức quản lý nhanh hơn, tập trung hơn và minh bạch hơn. Thời gian dành cho cập nhật thủ công được giảm xuống, để cán bộ và chiến sĩ tập trung tốt hơn cho nhiệm vụ.” | Chuyển đổi số phục vụ nhiệm vụ, không chạy theo công nghệ. |
+| 136–145 giây | Logo đơn vị/app trên nền sạch; cảnh chiến sĩ đóng sổ sau bàn giao, điện thoại hiện thông báo hoàn thành. | “Đó là bước đi thiết thực trong ứng dụng công nghệ thông tin, góp phần nâng cao hiệu quả quản lý, điều hành tại đơn vị Dân quân thường trực.” | Câu kết trang trọng, cô đọng. |
+
+## Gợi ý sản xuất
+
+- Tỷ lệ 16:9, 1080p; nhạc nền tiết chế, nhịp tăng nhẹ từ giây 27 và hạ ở câu kết.
+- Chỉ cần hai bối cảnh thật: bàn trực có sổ gác và tay chiến sĩ sử dụng điện thoại. Các cảnh còn lại quay màn hình hoặc dùng cận cảnh thao tác.
+- Không quay chiến sĩ dùng laptop. Laptop/máy tính chỉ dành cho cảnh Chỉ huy; chiến sĩ sử dụng Web App đã cài trên điện thoại.
+- Mỗi cảnh màn hình chỉ thể hiện một hành động, tránh lia qua hàng loạt menu như video giới thiệu tính năng.
+- Che dữ liệu nhạy cảm, mật khẩu và địa chỉ hệ thống trước khi quay; dùng tài khoản và dữ liệu demo.

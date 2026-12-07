@@ -34,7 +34,7 @@ export default function DutyRosterClient() {
     try {
       let completed = 0;
       const tracked = <T,>(promise: Promise<T>) => promise.finally(() => { completed += 1; setLoadProgress(10 + completed * 42); });
-      const [me, dashboard] = await Promise.all([tracked(api.auth.me()), tracked(api.dashboard())]);
+      const [me, dashboard] = await Promise.all([tracked(api.auth.me(true)), tracked(api.dashboard())]);
       setUser(me); setWeekStart(dashboard.weekStartDate);
       setBusinessTime(dashboard.businessTime); setSimulationEnabled(dashboard.simulationEnabled);
       setLoadProgress(100); setLoadMessage("Đã tải xong lịch trực.");
@@ -61,7 +61,7 @@ export default function DutyRosterClient() {
     {error && <div className="panel data-state error">{error} <button className="text-button" onClick={() => void load()}>Thử lại</button></div>}
     {!loading && !error && <>
       <section className="duty-roster-grid">
-        {assignments.map((item, index) => <article key={item.squad}><span>TIỂU ĐỘI {index + 1}</span><h2>{item.squad}</h2><div><small>Khu vực phụ trách</small><strong>{item.area}</strong></div><p>Thực hiện nhiệm vụ trực và duy trì nền nếp tại khu vực trong toàn tuần.</p></article>)}
+        {assignments.map((item, index) => <article className={user?.squad?.code === item.squad ? "current-squad" : ""} key={item.squad}><span>TIỂU ĐỘI {index + 1}</span><h2>{item.squad}</h2><div><small>Khu vực phụ trách</small><strong>{item.area}</strong></div><p>Thực hiện nhiệm vụ trực và duy trì nền nếp tại khu vực trong toàn tuần.</p>{user?.squad?.code === item.squad && <b className="current-squad-label">Tiểu đội của đồng chí</b>}</article>)}
       </section>
       <section className="duty-roster-note"><strong>Nguyên tắc xoay vòng</strong><p>Mỗi tuần, A1 → A2 → A3 lần lượt chuyển sang khu vực kế tiếp theo thứ tự Bếp → Nhà trung đội → Ban chỉ huy. Sau ba tuần, chu kỳ bắt đầu lại.</p></section>
     </>}

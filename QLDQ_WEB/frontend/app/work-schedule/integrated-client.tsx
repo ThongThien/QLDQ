@@ -15,6 +15,7 @@ const datesOfWeek = (start: string) => Array.from({ length: 7 }, (_, index) => {
 export default function IntegratedWorkScheduleClient() {
   const router = useRouter();
   const [items, setItems] = useState<WorkSchedule[]>([]);
+  const [personalItems, setPersonalItems] = useState<WorkSchedule[]>([]);
   const [draft, setDraft] = useState<WorkSchedule | null>(null);
   const [loading, setLoading] = useState(true);
   const [, setLoadProgress] = useState(5);
@@ -29,7 +30,6 @@ export default function IntegratedWorkScheduleClient() {
   const [businessWeek, setBusinessWeek] = useState({ from: "", to: "" });
   const [businessClock, setBusinessClock] = useState({ value: "", simulationEnabled: false });
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [viewScope, setViewScope] = useState<"unit" | "mine">("unit");
   const isCommander = user?.role === "COMMANDER";
   const { confirm, confirmation } = useInAppConfirm();
 
@@ -49,8 +49,13 @@ export default function IntegratedWorkScheduleClient() {
         completed += 1;
         if (!background) setLoadProgress(25 + completed * 25);
       });
-      const [page, summary] = await Promise.all([tracked(service.list(viewScope === "mine")), tracked(api.dashboard())]);
+      const [page, mine, summary] = await Promise.all([
+        tracked(service.list(false)),
+        tracked(me.role === "SOLDIER" ? service.list(true) : Promise.resolve(null)),
+        tracked(api.dashboard()),
+      ]);
       setItems(page.content);
+      setPersonalItems(mine?.content ?? []);
       setBusinessWeek({ from: summary.weekStartDate, to: summary.weekEndDate });
       setBusinessClock({ value: summary.businessTime, simulationEnabled: summary.simulationEnabled });
       const linkedItemId = Number(new URLSearchParams(window.location.search).get("item"));
@@ -64,7 +69,7 @@ export default function IntegratedWorkScheduleClient() {
       if (cause instanceof ApiError && cause.status === 401) router.replace("/");
       else if (!background) setError(cause instanceof Error ? cause.message : "Không thể tải lịch công tác.");
     } finally { if (!background) setLoading(false); }
-  }, [router, viewScope]);
+  }, [router]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
   useVisibilityPolling(() => user ? load(true, user) : undefined, !loading && Boolean(user));
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(""), 2600); return () => clearTimeout(timer); }, [toast]);
@@ -117,7 +122,12 @@ export default function IntegratedWorkScheduleClient() {
   return <OperationsShell active="work" title="Lịch công tác tuần" subtitle={isCommander ? "Lập, kiểm tra và công bố kế hoạch công tác của Trung đội Dân quân thường trực." : "Theo dõi lịch chung của đơn vị và nhiệm vụ được phân công."} businessTime={businessClock.value} simulationEnabled={businessClock.simulationEnabled} onTimeChanged={() => void load(true)} user={user} onLogout={() => void logout()}>
     {loading && <InlineLoadingIndicator message={loadMessage}/>}
     {error && <div className="module-notification"><span>!</span><div><strong>Không thể thực hiện</strong><p>{error}</p></div></div>}
-    {!loading && !draft && <><div className="module-actions-bar"><div><strong>{isCommander ? "Danh sách lịch" : viewScope === "unit" ? "Lịch đơn vị" : "Lịch của tôi"}</strong><span>{viewScope === "mine" ? "Các nhiệm vụ được phân công trực tiếp" : "Dữ liệu lịch công tác đã công bố"}</span></div>{!isCommander && <div className="scope-tabs"><button className={viewScope === "unit" ? "active" : ""} onClick={() => setViewScope("unit")}>Lịch đơn vị</button><button className={viewScope === "mine" ? "active" : ""} onClick={() => setViewScope("mine")}>Lịch của tôi</button></div>}{isCommander && <button className="btn btn-primary" onClick={create}>+ Tạo lịch công tác tuần</button>}</div><section className="module-list-panel">{items.length ? <div className="module-list-scroll"><table className="module-list-table"><thead><tr><th>Tuần</th><th>Khoảng ngày</th><th>Trạng thái</th><th>Người tạo</th><th>Cập nhật</th><th>Thao tác</th></tr></thead><tbody>{items.map((schedule) => <tr key={schedule.id}><td><strong>{schedule.title}</strong><small>{schedule.items.length} công việc</small></td><td>{formatModuleDate(schedule.weekStartDate)} – {formatModuleDate(schedule.weekEndDate)}</td><td><ScheduleStatusBadge status={schedule.status}/></td><td>{schedule.createdBy.fullName}</td><td>{new Date(schedule.updatedAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</td><td><div className="row-actions"><button onClick={() => setDraft(schedule)}>{isCommander ? "Xem / Chỉnh sửa" : "Xem chi tiết"}</button><PdfPreviewButton onClick={() => exportPdf(schedule)}/>{isCommander && schedule.status === "DRAFT" && <><button className="primary-link" onClick={() => { setDraft(schedule); setPublishConfirm(true); }}>Công bố</button><button className="danger-link" onClick={() => void remove(schedule)}>Xóa</button></>}</div></td></tr>)}</tbody></table></div> : <div className="module-empty"><span>▦</span><h3>Chưa có lịch công tác</h3><p>{isCommander ? "Tạo lịch mới để bắt đầu phân công nhiệm vụ tuần." : viewScope === "mine" ? "Đồng chí chưa được phân công nhiệm vụ công tác tuần." : "Đơn vị chưa công bố lịch công tác tuần."}</p></div>}</section></>}
+    {!loading && !draft && <>
+      <div className="module-actions-bar"><div><strong>{isCommander ? "Danh sách lịch công tác" : "Nhiệm vụ cá nhân"}</strong><span>{isCommander ? "Dữ liệu lịch công tác tuần của đơn vị" : "Các nhiệm vụ được phân công trực tiếp cho đồng chí"}</span></div>{isCommander && <button className="btn btn-primary" onClick={create}>+ Tạo lịch công tác tuần</button>}</div>
+      {!isCommander && <ScheduleCollection className="personal-schedule-section" title="Lịch của tôi" empty="Đồng chí chưa được phân công nhiệm vụ công tác tuần." schedules={personalItems} commander={false} onOpen={setDraft} onPreview={exportPdf}/>}
+      {!isCommander && <div className="module-section-heading"><span>KẾ HOẠCH CHUNG</span><h2>Lịch công tác của đơn vị</h2><p>Nội dung chung đã được Chỉ huy công bố.</p></div>}
+      <ScheduleCollection title={isCommander ? "Lịch công tác tuần" : "Lịch đơn vị"} empty={isCommander ? "Tạo lịch mới để bắt đầu phân công nhiệm vụ tuần." : "Đơn vị chưa công bố lịch công tác tuần."} schedules={items} commander={Boolean(isCommander)} onOpen={setDraft} onPreview={exportPdf} onPublish={(schedule) => { setDraft(schedule); setPublishConfirm(true); }} onRemove={(schedule) => void remove(schedule)}/>
+    </>}
     {draft && draft.id > 0 && isCommander && <div className="editor-delete-action"><button className="btn btn-danger" disabled={saving} onClick={() => void remove(draft)}>Xóa lịch</button></div>}
     {draft && <WorkEditor schedule={draft} readOnly={!isCommander} onChange={setDraft} onBack={() => setDraft(null)} onSave={() => draft.id ? void persist() : setCreateConfirm("save")} onPublish={() => draft.id ? setPublishConfirm(true) : setCreateConfirm("publish")}/>}
     {weekCreateOpen && <WeekStartModal title="Tạo lịch công tác tuần" initialDate={businessWeek.from} onCancel={() => setWeekCreateOpen(false)} onConfirm={create}/>}
@@ -127,6 +137,10 @@ export default function IntegratedWorkScheduleClient() {
     {printSchedule && <SchedulePreview orientation="landscape" onClose={() => setPrintSchedule(null)} onDownload={() => printPdfFile(reportFilename("lich-cong-tac-tuan", printSchedule.weekStartDate, printSchedule.weekEndDate))}><WeeklyWorkReport schedule={printSchedule}/></SchedulePreview>}
     {confirmation}
   </OperationsShell>;
+}
+
+function ScheduleCollection({ schedules, commander, title, empty, className = "", onOpen, onPreview, onPublish, onRemove }: { schedules: WorkSchedule[]; commander: boolean; title: string; empty: string; className?: string; onOpen: (schedule: WorkSchedule) => void; onPreview: (schedule: WorkSchedule) => void; onPublish?: (schedule: WorkSchedule) => void; onRemove?: (schedule: WorkSchedule) => void }) {
+  return <section className={`module-list-panel schedule-collection ${className}`}><header className="schedule-collection-head"><strong>{title}</strong><span>{schedules.reduce((total, schedule) => total + schedule.items.length, 0)} nhiệm vụ</span></header>{schedules.length ? <div className="module-list-scroll"><table className="module-list-table"><thead><tr><th>Tuần</th><th>Khoảng ngày</th><th>Trạng thái</th><th>Người tạo</th><th>Cập nhật</th><th>Thao tác</th></tr></thead><tbody>{schedules.map((schedule) => <tr key={schedule.id}><td><strong>{schedule.title}</strong><small>{schedule.items.length} công việc</small></td><td>{formatModuleDate(schedule.weekStartDate)} – {formatModuleDate(schedule.weekEndDate)}</td><td><ScheduleStatusBadge status={schedule.status}/></td><td>{schedule.createdBy.fullName}</td><td>{new Date(schedule.updatedAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</td><td><div className="row-actions"><button onClick={() => onOpen(schedule)}>{commander ? "Xem / Chỉnh sửa" : "Xem nhiệm vụ"}</button><PdfPreviewButton onClick={() => onPreview(schedule)}/>{commander && schedule.status === "DRAFT" && <><button className="primary-link" onClick={() => onPublish?.(schedule)}>Công bố</button><button className="danger-link" onClick={() => onRemove?.(schedule)}>Xóa</button></>}</div></td></tr>)}</tbody></table></div> : <div className="module-empty"><span>▦</span><h3>Chưa có dữ liệu</h3><p>{empty}</p></div>}</section>;
 }
 
 function WorkEditor({ schedule, readOnly, onChange, onBack, onSave, onPublish }: { schedule: WorkSchedule; readOnly: boolean; onChange: (value: WorkSchedule) => void; onBack: () => void; onSave: () => void; onPublish: () => void }) {

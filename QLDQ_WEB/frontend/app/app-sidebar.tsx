@@ -36,7 +36,10 @@ const commanderItems: Array<{ id: SidebarItem; label: string; icon: SidebarIcon;
 
 export function AppSidebar({ active, commander, open, onClose, onSelect }: { active: SidebarItem; commander: boolean; open: boolean; onClose: () => void; onSelect?: (item: "overview" | "schedules" | "soldiers") => void }) {
   const [collapsed, setCollapsed] = useState(false);
-  useEffect(() => { setCollapsed(window.localStorage.getItem("qldq-sidebar-collapsed") === "true"); }, []);
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setCollapsed(window.localStorage.getItem("qldq-sidebar-collapsed") === "true"));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
   function toggleCollapsed() {
     setCollapsed((value) => { window.localStorage.setItem("qldq-sidebar-collapsed", String(!value)); return !value; });
   }

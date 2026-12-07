@@ -140,7 +140,7 @@ export default function Home() {
     setCurrentUser("COMMANDER"); setView("overview"); setFollowCurrentWeek(true);
   }
 
-  async function loadData(user: AuthUser, requestedFrom?: string, background = false) {
+  async function loadData(user: AuthUser, requestedFrom?: string, background = false, forceRefresh = false) {
     const sessionEpoch = sessionEpochRef.current;
     const loadingRequest = background ? loadingRequestRef.current : ++loadingRequestRef.current;
     const isCurrentRequest = () => sessionEpoch === sessionEpochRef.current && (background || loadingRequest === loadingRequestRef.current);
@@ -152,7 +152,7 @@ export default function Home() {
       updateProgress(8, "Đang lấy thông tin tổng quan...");
     }
     try {
-      const summary = await api.dashboard();
+      const summary = await api.dashboard(forceRefresh);
       if (!isCurrentRequest()) return;
       updateProgress(22, "Đang xác định tuần công tác...");
       const range = requestedFrom ? { from: requestedFrom, to: addDays(requestedFrom, 6) } : { from: summary.weekStartDate, to: summary.weekEndDate };
@@ -169,8 +169,8 @@ export default function Home() {
           }
         };
         const [guards, roster, metadata, work, area, notificationPage, signOff] = await Promise.all([
-          track(api.guards.list(range.from, range.to)), track(api.soldiers()), track(api.rosterMetadata()),
-          track(api.schedules("work-schedules").list()), track(api.schedules("area-monitoring").list()), track(api.notifications.list(0, 6)), track(api.guards.signOff(range.from)), track(api.leaveRequests.list()),
+          track(api.guards.list(range.from, range.to, undefined, forceRefresh)), track(api.soldiers()), track(api.rosterMetadata()),
+          track(api.schedules("work-schedules").list()), track(api.schedules("area-monitoring").list()), track(api.notifications.list(0, 6)), track(api.guards.signOff(range.from, forceRefresh)), track(api.leaveRequests.list()),
         ]);
         if (!isCurrentRequest()) return;
         const linked = linkedShiftId && !guards.content.some((item) => item.id === linkedShiftId) ? await api.guards.get(linkedShiftId) : null;
@@ -190,7 +190,7 @@ export default function Home() {
           }
         };
         const [guards, work, area, notificationPage] = await Promise.all([
-          track(api.guards.list(range.from, range.to)), track(api.schedules("work-schedules").list()),
+          track(api.guards.list(range.from, range.to, undefined, forceRefresh)), track(api.schedules("work-schedules").list()),
           track(api.schedules("area-monitoring").list()), track(api.notifications.list(0, 6)), track(api.leaveRequests.list()),
         ]);
         if (!isCurrentRequest()) return;
@@ -209,10 +209,12 @@ export default function Home() {
         setWorkItemDetail(linkedItem);
       }
       updateProgress(100, "Đã tải xong dữ liệu");
+      return true;
     } catch (cause) {
-      if (!isCurrentRequest()) return;
+      if (!isCurrentRequest()) return false;
       if (cause instanceof ApiError && cause.status === 401) expireClientSession();
       else if (!background) setDataError(cause instanceof Error ? cause.message : "Không thể tải dữ liệu từ Backend.");
+      return false;
     } finally {
       if (!background && isCurrentRequest()) setDataLoading(false);
     }
@@ -226,8 +228,16 @@ export default function Home() {
         const restoredUser: CurrentUser = user.role === "COMMANDER" ? "COMMANDER" : user.fullName;
         setCurrentUser(restoredUser); setAuthUser(user);
         setAuthenticated(true);
-        setView(getRequestedView(restoredUser));
-        void loadDataFromEffect(user);
+        const params = new URLSearchParams(window.location.search);
+        const generatedWeek = params.get("guardGenerated") === "1" ? params.get("weekStart") : null;
+        setView(generatedWeek ? "schedules" : getRequestedView(restoredUser));
+        void (async () => {
+          const loaded = await loadDataFromEffect(user, generatedWeek ?? undefined, false, Boolean(generatedWeek));
+          if (!active || !generatedWeek || !loaded) return;
+          setFollowCurrentWeek(false); setWeekStart(generatedWeek);
+          setToast("Đã tạo lịch gác thành công. Các ca gác của tuần mới đã được cập nhật.");
+          window.history.replaceState({}, "", `/?view=schedules&weekStart=${encodeURIComponent(generatedWeek)}`);
+        })();
       })
       .catch(() => { if (active) setAuthenticated(false); })
       .finally(() => { if (active) setAuthReady(true); });
@@ -237,14 +247,19 @@ export default function Home() {
     () => authUser ? loadData(authUser, followCurrentWeek ? undefined : weekStart || undefined, true) : undefined,
     authenticated && Boolean(authUser),
   );
-  useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(""), 2800); return () => window.clearTimeout(timer); }, [toast]);
+  useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(""), toast.includes("tạo") ? 6500 : 2800); return () => window.clearTimeout(timer); }, [toast]);
   useEffect(() => {
-    const completed = (event: Event) => {
+    const completed = async (event: Event) => {
       const job = (event as CustomEvent<{ weekStartDate: string; result?: { createdShiftCount: number; assignmentCount: number } }>).detail;
-      setFollowCurrentWeek(false);
-      setWeekStart(job.weekStartDate);
-      if (authUser) void loadDataFromEffect(authUser, job.weekStartDate, true);
-      if (job.result) setToast(`Đã tạo ${job.result.createdShiftCount} ca gác và ${job.result.assignmentCount} lượt phân công`);
+      setFollowCurrentWeek(false); setView("schedules"); setWeekStart(job.weekStartDate);
+      window.history.replaceState({}, "", `/?view=schedules&weekStart=${encodeURIComponent(job.weekStartDate)}`);
+      const loaded = authUser ? await loadDataFromEffect(authUser, job.weekStartDate, true, true) : false;
+      if (!loaded) {
+        setToast("Lịch gác đã tạo xong nhưng chưa thể tải dữ liệu mới. Vui lòng thử lại.");
+        return;
+      }
+      if (job.result) setToast(`Đã tạo thành công ${job.result.createdShiftCount} ca gác và ${job.result.assignmentCount} lượt phân công.`);
+      document.querySelector<HTMLElement>(".main-content")?.scrollTo({ top: 0, behavior: "smooth" });
     };
     window.addEventListener(GUARD_GENERATION_COMPLETED, completed);
     return () => window.removeEventListener(GUARD_GENERATION_COMPLETED, completed);
@@ -380,8 +395,8 @@ export default function Home() {
 
 function buildBalancedGuardTeams(soldiers: Soldier[]) {
   const result: number[][] = [];
-  const groups = Array.from(new Map(soldiers.filter((soldier) => soldier.active && soldier.guardEligible).map((soldier) => [soldier.squad?.id ?? -soldier.id, [] as Soldier[]])).keys())
-    .map((key) => soldiers.filter((soldier) => soldier.active && soldier.guardEligible && (soldier.squad?.id ?? -soldier.id) === key));
+  const groups = Array.from(new Map(soldiers.filter(isGuardRosterEligible).map((soldier) => [soldier.squad?.id ?? -soldier.id, [] as Soldier[]])).keys())
+    .map((key) => soldiers.filter((soldier) => isGuardRosterEligible(soldier) && (soldier.squad?.id ?? -soldier.id) === key));
   groups.forEach((active) => {
     if (active.length < 2) return;
     const teamCount = Math.ceil(active.length / 3);
@@ -396,6 +411,12 @@ function buildBalancedGuardTeams(soldiers: Soldier[]) {
   return result;
 }
 
+function isGuardRosterEligible(soldier: Soldier) {
+  const excludedLabels = new Set(["bếp", "làm việc cho cán bộ", "tiểu đội trưởng"]);
+  return soldier.active && soldier.guardEligible
+    && !soldier.dutyTags.some((tag) => excludedLabels.has(tag.name.trim().toLocaleLowerCase("vi")));
+}
+
 function personInitials(name: string) {
   return name.trim().split(/\s+/).slice(-2).map((word) => word[0]).join("").toLocaleUpperCase("vi");
 }
@@ -405,13 +426,11 @@ function compactPersonName(name: string) {
 }
 
 function GuardWeekSetupModal({ soldiers, initialDate, busy, error, onCancel, onConfirm }: { soldiers: Soldier[]; initialDate: string; busy: boolean; error: string; onCancel: () => void; onConfirm: (date: string, teams: GuardTeamInput[], dailyDutyOfficerIds: number[]) => void }) {
-  const squads = Array.from(new Map(soldiers.filter((soldier) => soldier.squad).map((soldier) => [soldier.squad!.id, soldier.squad!])).values()).sort((a, b) => a.displayOrder - b.displayOrder);
-  const [squadId, setSquadId] = useState<number | null>(squads[0]?.id ?? null);
-  const active = soldiers.filter((soldier) => soldier.active && soldier.guardEligible);
-  const dutyCandidates = soldiers.filter((soldier) => soldier.active && soldier.squad?.id === squadId);
+  const active = soldiers.filter(isGuardRosterEligible);
+  const dutyCandidates = soldiers.filter((soldier) => soldier.active);
   const [date, setDate] = useState(initialDate);
   const [teams, setTeams] = useState<number[][]>(() => buildBalancedGuardTeams(active));
-  const [dutyOfficerIds, setDutyOfficerIds] = useState<number[]>(() => soldiers.filter((soldier) => soldier.active && soldier.squad?.id === (squads[0]?.id ?? null)).slice(0, 7).map((soldier) => soldier.id));
+  const [dutyOfficerIds, setDutyOfficerIds] = useState<number[]>(() => dutyCandidates.slice(0, 7).map((soldier) => soldier.id));
   const [localError, setLocalError] = useState("");
   const usedIds = teams.flat();
   const unassigned = active.filter((soldier) => !usedIds.includes(soldier.id));
@@ -426,15 +445,15 @@ function GuardWeekSetupModal({ soldiers, initialDate, busy, error, onCancel, onC
     if (usedIds.length < 12) { setLocalError("Cần chọn ít nhất 12 chiến sĩ để bảo đảm tối đa 2 ca/ngày và không trực đêm liên tiếp."); return; }
     if (new Set(usedIds).size !== usedIds.length) { setLocalError("Một chiến sĩ không được nằm trong hai tổ gác."); return; }
     if (teams.some((team) => team.length < 2 || team.length > 3)) { setLocalError("Mỗi tổ gác phải có từ 2 đến 3 người."); return; }
-    if (dutyOfficerIds.length !== 7 || dutyOfficerIds.some((id) => !dutyCandidates.some((soldier) => soldier.id === id))) { setLocalError("Phải chọn đủ 7 người trực ban thuộc cùng tiểu đội."); return; }
+    if (dutyOfficerIds.length !== 7 || dutyOfficerIds.some((id) => !dutyCandidates.some((soldier) => soldier.id === id))) { setLocalError("Phải chọn đủ người trực ban cho 7 ngày trong tuần."); return; }
     if (new Set(dutyOfficerIds).size !== 7) { setLocalError("Mỗi người chỉ được trực ban một ngày trong tuần."); return; }
     onConfirm(date, teams.map((soldierIds) => ({ soldierIds })), dutyOfficerIds);
   }
   return <div className="modal-layer"><button className="modal-backdrop" disabled={busy} onClick={onCancel} aria-label="Đóng"/><form className="modal guard-week-setup" onSubmit={submit}>
     <div className="modal-head"><div><span>TẠO LỊCH GÁC TỰ ĐỘNG</span><h2>Chọn tổ gác và tuần thực hiện</h2><p>Mỗi tổ 2–3 người; hệ thống luân phiên cặp, tối đa 2 ca/ngày và không xếp hai đêm liên tiếp.</p></div><button type="button" className="modal-close" disabled={busy} onClick={onCancel}><Icon name="close"/></button></div>
-    <div className="form-body"><div className="form-grid two"><label><span>Ngày bắt đầu tuần (Thứ Hai)</span><input required type="date" value={date} onChange={(event) => { setDate(event.target.value); setLocalError(""); }}/></label><label><span>Tiểu đội trực ban</span><select value={squadId ?? ""} onChange={(event) => { const value = Number(event.target.value); setSquadId(value); setDutyOfficerIds(soldiers.filter((soldier) => soldier.active && soldier.squad?.id === value).slice(0, 7).map((soldier) => soldier.id)); setLocalError(""); }}>{squads.map((squad) => <option value={squad.id} key={squad.id}>{squad.name}</option>)}</select><small>Chọn 7 người trực ban theo từng ngày; tổ gác vẫn lấy toàn bộ quân số đủ điều kiện.</small></label></div>
+    <div className="form-body"><div className="form-grid two"><label><span>Ngày bắt đầu tuần (Thứ Hai)</span><input required type="date" value={date} onChange={(event) => { setDate(event.target.value); setLocalError(""); }}/></label><div className="guard-eligibility-note"><strong>Quân số được phân ca</strong><small>Đã loại tự động: Bếp, Làm việc cho cán bộ và Tiểu đội trưởng.</small></div></div>
       <div className="guard-rule-summary"><span><b>2</b> người/ca</span><span><b>≤ 2</b> ca/ngày</span><span><b>21:00–05:00</b> là ca đêm</span><span><b>0</b> đêm liên tiếp</span></div>
-      <section className="daily-duty-officers"><header><strong>Người trực ban theo ngày</strong><small>Có thể thay đổi từng ngày, không bắt buộc là tiểu đội trưởng.</small></header><div>{Array.from({ length: 7 }, (_, dayIndex) => <label key={dayIndex}><span>Ngày {dayIndex + 1}</span><select value={dutyOfficerIds[dayIndex] ?? ""} onChange={(event) => setDutyOfficerIds((current) => Array.from({ length: 7 }, (_, index) => index === dayIndex ? Number(event.target.value) : current[index] ?? dutyCandidates[index % Math.max(dutyCandidates.length, 1)]?.id))}><option value="">Chọn người trực ban</option>{dutyCandidates.map((soldier) => <option key={soldier.id} value={soldier.id}>{compactPersonName(soldier.fullName)}</option>)}</select></label>)}</div></section>
+      <section className="daily-duty-officers"><header><strong>Người trực ban theo ngày</strong><small>Có thể chọn bất kỳ chiến sĩ đang hoạt động; tên được rút gọn để dễ quan sát.</small></header><div>{Array.from({ length: 7 }, (_, dayIndex) => <label key={dayIndex}><span>Ngày {dayIndex + 1}</span><select value={dutyOfficerIds[dayIndex] ?? ""} onChange={(event) => setDutyOfficerIds((current) => Array.from({ length: 7 }, (_, index) => index === dayIndex ? Number(event.target.value) : current[index] ?? dutyCandidates[index % Math.max(dutyCandidates.length, 1)]?.id))}><option value="">Chọn người trực ban</option>{dutyCandidates.map((soldier) => <option key={soldier.id} value={soldier.id}>{personInitials(soldier.fullName)} · {compactPersonName(soldier.fullName)}</option>)}</select></label>)}</div></section>
       <div className="guard-team-toolbar"><div><strong>{teams.length} tổ gác · {usedIds.length} chiến sĩ</strong><small>Trong tổ 3 người, các cặp A–B, A–C và B–C được xoay vòng.</small></div><button type="button" className="btn btn-outline" disabled={busy} onClick={() => setTeams(buildBalancedGuardTeams(active))}>Chia tổ cân bằng</button></div>
       <div className="guard-team-list">{teams.map((team, teamIndex) => <section key={teamIndex}><header><strong>Tổ {String(teamIndex + 1).padStart(2, "0")}</strong><span>{team.length === 3 ? "3 cặp luân phiên" : "1 cặp cố định"}</span></header><div className="guard-team-members">{team.map((soldierId, memberIndex) => { const selectedSoldier = active.find((soldier) => soldier.id === soldierId); return <label className="guard-team-member" key={memberIndex} title={selectedSoldier?.fullName}><span className="guard-member-avatar">{personInitials(selectedSoldier?.fullName ?? "Chiến sĩ")}</span><select value={soldierId} aria-label={`Thành viên ${memberIndex + 1} của tổ ${teamIndex + 1}`} disabled={busy} onChange={(event) => updateMember(teamIndex, memberIndex, Number(event.target.value))}>{active.map((soldier) => <option key={soldier.id} value={soldier.id} disabled={usedIds.includes(soldier.id) && soldier.id !== soldierId}>{compactPersonName(soldier.fullName)}</option>)}</select></label>; })}{team.length < 3 && unassigned.length > 0 && <button type="button" className="team-member-button" onClick={() => setTeams((current) => current.map((value, index) => index === teamIndex ? [...value, unassigned[0].id] : value))}>+ Thêm người</button>}{team.length > 2 && <button type="button" className="team-member-remove" onClick={() => setTeams((current) => current.map((value, index) => index === teamIndex ? value.slice(0, -1) : value))}>Bớt</button>}</div></section>)}</div>
       {unassigned.length > 0 && <p className="guard-unassigned"><strong>Chưa xếp tổ:</strong> {unassigned.map((soldier) => soldier.fullName).join(", ")}</p>}
@@ -489,7 +508,8 @@ function buildWeeklyRoster(schedules: GuardSchedule[], from: string, workItems: 
     const dutyOfficerFromWork = [...new Set(workItems.filter((item) => item.workDate === date && /^TBb\s*:/i.test(item.dutyLeader ?? ""))
       .map((item) => (item.dutyLeader as string).replace(/^TBb\s*:\s*/i, "").trim()).filter(Boolean))].join(", ");
     const dutyOfficerFromGuard = schedules.find((item) => operationalGuardDate(item) === date)?.note?.match(/^Trực ban:\s*([^.]*)\./i)?.[1]?.trim() ?? "";
-    const dutyOfficer = dutyOfficerFromWork || dutyOfficerFromGuard;
+    const dutyOfficerName = dutyOfficerFromWork || dutyOfficerFromGuard;
+    const dutyOfficer = dutyOfficerName ? personInitials(dutyOfficerName) : "";
     return { date, dutyOfficer, assignments, slots };
   });
 }
@@ -576,12 +596,9 @@ function CommanderDashboard({ schedules, dashboard, workItems, areaItems, notifi
   const dashboardDate = dashboard?.date;
   return <div className="home-dashboard">
     <PageHeading eyebrow="TRUNG TÂM ĐIỀU HÀNH" title="Tổng quan hoạt động đơn vị" description={dashboardDate ? `${formatDate(dashboardDate)} · Theo dõi quân số, công tác tuần và nhiệm vụ địa bàn.` : "Theo dõi quân số, công tác tuần và nhiệm vụ địa bàn."} action={<a className="btn btn-primary" href="/work-schedule"><Icon name="file" size={17}/> Xem lịch công tác</a>}/>
-    <section className="stats-grid personnel-stats"><StatCard icon="users" label="Tổng quân số" value={dashboard?.totalSoldiers ?? 0} note="Tổng số chiến sĩ trong đơn vị" tone="navy"/><StatCard icon="check" label="Đang hoạt động" value={dashboard?.totalActiveSoldiers ?? 0} note="Tài khoản chiến sĩ đang hoạt động" tone="green"/></section>
-    <div className="home-primary-grid">
+    <div className="home-command-stack">
       <GuardOverview schedules={schedules} dashboard={dashboard} today={dashboardDate} onOpen={onOpen} onNavigate={onNavigate}/>
       <TaskOverview title="Lịch công tác tuần" kicker="NHIỆM VỤ HÔM NAY" items={workItems} today={dashboardDate} href="/work-schedule" onOpen={onOpenWork}/>
-    </div>
-    <div className="home-secondary-grid">
       <TaskOverview title="Nắm tình hình địa bàn" kicker="PHÂN CÔNG ĐỊA BÀN" items={areaItems} today={dashboardDate} href="/area-monitoring" onOpen={onOpenWork}/>
       <NotificationOverview items={notifications}/>
     </div>
@@ -594,16 +611,13 @@ function CommanderSchedules({ schedules, onOpen, onEdit, onCreate }: { schedules
 }
 
 function SoldierDashboard({ soldier, dashboard, schedules, workItems, areaItems, notifications, onOpen, onOpenWork, onNavigate }: { soldier: string; dashboard: Dashboard | null; schedules: GuardSchedule[]; workItems: WorkItem[]; areaItems: WorkItem[]; notifications: NotificationItem[]; onOpen: (id: number) => void; onOpenWork: (item: WorkItem) => void; onNavigate: () => void }) {
+  void areaItems; void notifications;
   return <div className="home-dashboard">
     <PageHeading eyebrow="TRANG CÁ NHÂN" title={`Chào đồng chí ${soldier.split(" ").slice(-2).join(" ")}`} description={dashboard?.date ? `${formatDate(dashboard.date)} · Các nhiệm vụ được phân công cho đồng chí.` : "Các nhiệm vụ được phân công cho đồng chí."}/>
-    <section className="stats-grid soldier-dashboard-stats"><StatCard icon="file" label="Nhiệm vụ công tác" value={dashboard?.weeklyWorkItems ?? 0} note="Được phân công trong tuần" tone="navy"/><StatCard icon="eye" label="Cần xác nhận" value={dashboard?.unacknowledgedAssignments ?? 0} note="Lịch trực chưa tiếp nhận" tone="orange"/><StatCard icon="bell" label="Thông báo mới" value={dashboard?.unreadNotifications ?? 0} note="Thông báo chưa đọc của đồng chí" tone="gold"/></section>
+    <section className="stats-grid soldier-dashboard-stats"><StatCard icon="file" label="Nhiệm vụ công tác" value={dashboard?.weeklyWorkItems ?? 0} note="Được phân công trong tuần" tone="navy"/><StatCard icon="eye" label="Cần xác nhận" value={dashboard?.unacknowledgedAssignments ?? 0} note="Lịch trực chưa tiếp nhận" tone="orange"/></section>
     <div className="home-primary-grid">
       <GuardOverview schedules={schedules} dashboard={dashboard} today={dashboard?.date} onOpen={onOpen} onNavigate={onNavigate}/>
       <TaskOverview title="Nhiệm vụ công tác của tôi" kicker="CÔNG VIỆC HÔM NAY VÀ SẮP TỚI" items={workItems} today={dashboard?.date} onOpen={onOpenWork}/>
-    </div>
-    <div className="home-secondary-grid">
-      <TaskOverview title="Phân công nắm tình hình địa bàn" kicker="NHIỆM VỤ ĐỊA BÀN CỦA TÔI" items={areaItems} today={dashboard?.date} onOpen={onOpenWork}/>
-      <NotificationOverview items={notifications}/>
     </div>
   </div>;
 }
@@ -615,7 +629,6 @@ function MySchedules({ soldier, schedules, onOpen }: { soldier: string; schedule
 
 function SoldierDirectory({ soldiers, metadata, onChanged }: { soldiers: Soldier[]; metadata: RosterMetadata; onChanged: () => Promise<unknown> }) {
   const emptyForm: SoldierCreateInput = { username: "", password: "", fullName: "", rankOrPosition: "Chiến sĩ DQTT", active: true, squadId: metadata.squads[0]?.id ?? null, dutyTagIds: [] };
-  const [search, setSearch] = useState(""); const [activeOnly, setActiveOnly] = useState(false);
   const [editing, setEditing] = useState<Soldier | null | undefined>(undefined); const [busy, setBusy] = useState(false); const [formError, setFormError] = useState("");
   const [showPassword, setShowPassword] = useState(false); const [form, setForm] = useState(emptyForm);
   const [newTag, setNewTag] = useState(""); const [newTagGuardEligible, setNewTagGuardEligible] = useState(true); const [editingTagId, setEditingTagId] = useState<number | null>(null);
@@ -642,11 +655,11 @@ function SoldierDirectory({ soldiers, metadata, onChanged }: { soldiers: Soldier
     catch (cause) { setFormError(cause instanceof Error ? cause.message : "Không thể lưu nhãn."); }
     finally { setBusy(false); }
   }
-  const filtered = soldiers.filter((item) => (!activeOnly || item.active) && (!search || item.fullName.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi")) || item.username.toLowerCase().includes(search.toLowerCase())));
+  const filtered = soldiers;
   return <>
     <PageHeading eyebrow="QUẢN LÝ QUÂN SỐ" title="Quân số theo tiểu đội" description="Theo dõi biên chế, nhiệm vụ và khả năng tham gia trực gác." action={<button className="btn btn-primary" onClick={openCreate}><Icon name="plus" size={17}/> Thêm chiến sĩ</button>}/>
     <section className="panel duty-tag-management"><div><strong>Quản lý nhãn công tác</strong><small>Tạo mới hoặc sửa nhãn và quyền tham gia trực gác.</small></div><select value={editingTagId ?? ""} onChange={(event) => { const id = event.target.value ? Number(event.target.value) : null; const tag = metadata.dutyTags.find((item) => item.id === id); setEditingTagId(id); setNewTag(tag?.name ?? ""); setNewTagGuardEligible(tag?.guardEligible ?? true); }}><option value="">Tạo nhãn mới</option>{metadata.dutyTags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select><input value={newTag} onChange={(event) => setNewTag(event.target.value)} placeholder="Tên nhãn công tác"/><label><input type="checkbox" checked={newTagGuardEligible} onChange={(event) => setNewTagGuardEligible(event.target.checked)}/> Có thể trực gác</label><button type="button" className="btn btn-outline" disabled={busy || !newTag.trim()} onClick={() => void addTag()}>{editingTagId ? "Lưu thay đổi" : "Thêm nhãn"}</button></section>
-    <section className="panel soldier-directory"><div className="directory-head"><strong>Biên chế đơn vị</strong><span>{filtered.length}/{soldiers.length} đồng chí</span></div><div className="filters directory-filters"><label><span>Tìm kiếm</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tên hoặc tài khoản"/></label><label><span>Trạng thái</span><select value={activeOnly ? "active" : "all"} onChange={(event) => setActiveOnly(event.target.value === "active")}><option value="all">Tất cả</option><option value="active">Đang hoạt động</option></select></label></div>
+    <section className="panel soldier-directory soldier-directory-compact">
       <div className="squad-columns">{metadata.squads.map((squad) => { const members = filtered.filter((soldier) => soldier.squad?.id === squad.id); const leader = members.find((soldier) => soldier.dutyTags.some((tag) => tag.name === "Tiểu đội trưởng")); return <section className="squad-column" key={squad.id}><header><div><span>{squad.code}</span><div><strong>{squad.name}</strong><small>{members.length} đồng chí{leader ? ` · TĐT: ${compactPersonName(leader.fullName)}` : ""}</small></div></div></header><div className="squad-member-list">{members.map((soldier) => <button type="button" className="squad-member" key={soldier.id} onClick={() => openEdit(soldier)}><span className="person-avatar">{personInitials(soldier.fullName)}</span><span className="squad-member-copy"><strong title={soldier.fullName}>{compactPersonName(soldier.fullName)}</strong><small>{soldier.rankOrPosition || "Chiến sĩ DQTT"}</small><span className="duty-tag-row">{soldier.dutyTags.map((tag) => <i className={tag.guardEligible ? "" : "excluded"} key={tag.id}>{tag.name}</i>)}{!soldier.guardEligible && <i className="excluded">Không xếp gác</i>}</span></span></button>)}{!members.length && <small className="squad-empty">Chưa có chiến sĩ</small>}</div></section>; })}</div>
       {filtered.some((soldier) => !soldier.squad) && <div className="unassigned-soldiers"><strong>Chưa xếp tiểu đội</strong>{filtered.filter((soldier) => !soldier.squad).map((soldier) => <button key={soldier.id} onClick={() => openEdit(soldier)}>{soldier.fullName}</button>)}</div>}
     </section>

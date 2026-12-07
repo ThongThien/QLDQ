@@ -19,6 +19,7 @@ Base URL mặc định: `http://localhost:8080/api`
 | GET | `/auth/csrf` | Không có | `{ headerName, parameterName, token }` | Công khai |
 | POST | `/auth/login` | `{ "username": "chihuy", "password": "Demo@123" }` | User hiện tại, không có password | Công khai + CSRF |
 | GET | `/auth/me` | Cookie session | User hiện tại | Đã đăng nhập |
+| PATCH | `/auth/password` | `{ "currentPassword": "...", "newPassword": "..." }` | `204` | Đã đăng nhập + CSRF |
 | POST | `/auth/logout` | Cookie session + CSRF | `204` | Đã đăng nhập |
 
 Session được lưu trong PostgreSQL bằng Spring Session JDBC, mặc định hết hạn sau 90 phút không hoạt động. Khi đăng nhập, session ID được thay đổi để chống session fixation. Chi tiết tích hợp client và kiểm thử thủ công xem [AUTHENTICATION.md](AUTHENTICATION.md).

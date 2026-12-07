@@ -205,6 +205,11 @@ public class GuardWeekService {
                 if (soldier.getDutyTags().stream().anyMatch(tag -> !tag.isGuardEligible())) {
                     throw new BusinessException("Chiến sĩ đang có nhãn công tác không tham gia trực gác: " + soldier.getFullName());
                 }
+                if (soldier.getDutyTags().stream().map(tag -> tag.getName().trim().toLowerCase(java.util.Locale.ROOT))
+                        .anyMatch(name -> name.equals("bếp") || name.equals("làm việc cho cán bộ")
+                                || name.equals("tiểu đội trưởng"))) {
+                    throw new BusinessException("Chiến sĩ thuộc nhóm không phân ca gác: " + soldier.getFullName());
+                }
             }
             long squadCount = team.stream().map(UserAccount::getSquad).filter(java.util.Objects::nonNull)
                     .map(squad -> squad.getId()).distinct().count();
@@ -236,8 +241,6 @@ public class GuardWeekService {
                 throw new BusinessException("Người trực ban phải là chiến sĩ đang hoạt động và đã thuộc tiểu đội");
             }
         }
-        long squads = officers.stream().map(officer -> officer.getSquad().getId()).distinct().count();
-        if (squads != 1) throw new BusinessException("Bảy người trực ban trong tuần phải thuộc cùng một tiểu đội");
         return officers;
     }
 
