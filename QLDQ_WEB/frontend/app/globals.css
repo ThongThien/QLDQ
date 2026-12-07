@@ -2000,7 +2000,41 @@ td > small {
     padding: 17px;
   }
 }
+@media (max-width: 760px) {
+  .topbar {
+    height: 68px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+  }
 
+  .brand-copy {
+    display: flex !important;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+
+  .brand-copy strong,
+  .brand-copy span {
+    display: block !important;
+    color: #000 !important;
+    -webkit-text-fill-color: #000 !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+
+  .brand-copy strong {
+    font-size: 12px;
+  }
+
+  .brand-copy span {
+    font-size: 10px;
+  }
+}
 /* Background guard generation and weekly duty-area rotation */
 .background-job-progress {
   position: fixed;
